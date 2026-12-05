@@ -24,7 +24,6 @@ export function useChat() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load an existing session into view
   const loadSession = useCallback((sid: string, rawMessages: any[]) => {
     const formatted: Message[] = rawMessages
       .filter((m) => m.role === "user" || m.role === "assistant")
@@ -41,10 +40,10 @@ export function useChat() {
   }, []);
 
   const sendMessage = useCallback(
-    async (text: string, attachment?: Attachment | null) => {
+    async (text: string, attachment?: Attachment | null): Promise<string | undefined> => {
       const trimmed = text.trim();
-      if (!trimmed && !attachment) return;
-      if (loading) return;
+      if (!trimmed && !attachment) return undefined;
+      if (loading) return undefined;
 
       const now = Date.now();
       const assistantId = `assistant-${now}`;
@@ -88,7 +87,6 @@ export function useChat() {
         ...getAuthHeader(),
       };
 
-      // Primary: Fast SSE streaming over HTTP
       try {
         const res = await fetch(`${API}/api/chat/stream`, {
           method: "POST",
@@ -153,8 +151,7 @@ export function useChat() {
             return accumulated.trim();
           }
         }
-      } catch (streamErr) {
-        // Fallback to standard REST endpoint
+      } catch {
         try {
           const res = await fetch(`${API}/api/chat/message`, {
             method: "POST",
@@ -179,9 +176,22 @@ export function useChat() {
       } finally {
         setLoading(false);
       }
+
+      return undefined;
     },
     [loading, sessionId]
   );
+
+  const regenerateLast = useCallback(async () => {
+    if (loading || messages.length === 0) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === "user");
+    if (!lastUser?.content) return;
+    const cleanedPrompt = lastUser.content.replace(/^\[Attached [^\]]+\]\n?/, "").trim();
+    if (cleanedPrompt) {
+      return sendMessage(cleanedPrompt);
+    }
+    return undefined;
+  }, [loading, messages, sendMessage]);
 
   const clearChat = useCallback(() => {
     setMessages([]);
@@ -195,6 +205,7 @@ export function useChat() {
     error,
     sessionId,
     sendMessage,
+    regenerateLast,
     clearChat,
     loadSession,
   };

@@ -14,7 +14,11 @@ import {
   LogIn,
   MessageSquare,
   Headphones,
+  Search,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { MeganMark } from "../Brand/MeganMark";
 
 const API = "http://localhost:8000";
 
@@ -39,6 +43,9 @@ interface Props {
   onOpenAuth: () => void;
   onLogout: () => void;
   onOpenVoiceMode?: () => void;
+  onOpenPalette?: () => void;
+  isDark?: boolean;
+  onToggleTheme?: () => void;
 }
 
 const FEATURES: { id: View; label: string; icon: typeof Monitor; badge?: string }[] = [
@@ -52,7 +59,7 @@ function formatRelative(iso: string): string {
   try {
     const diff = Date.now() - new Date(iso).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "Just now";
+    if (mins < 1) return "now";
     if (mins < 60) return `${mins}m`;
     const hrs = Math.floor(mins / 60);
     if (hrs < 24) return `${hrs}h`;
@@ -66,7 +73,7 @@ function formatRelative(iso: string): string {
 
 function generateTitle(preview: string): string {
   if (!preview || preview.trim().length === 0) return "New conversation";
-  const cleaned = preview.trim().slice(0, 50);
+  const cleaned = preview.trim().slice(0, 46);
   return cleaned.length < preview.trim().length ? `${cleaned}...` : cleaned;
 }
 
@@ -90,6 +97,9 @@ export function Sidebar({
   onOpenAuth,
   onLogout,
   onOpenVoiceMode,
+  onOpenPalette,
+  isDark = true,
+  onToggleTheme,
 }: Props) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(false);
@@ -119,7 +129,7 @@ export function Sidebar({
   const handleDelete = async (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
     try {
-      const res = await fetch(`${API}/api/chat/history/${sessionId}`, {
+      const res = await fetch(`${API}/api/chat/sessions/${sessionId}`, {
         method: "DELETE",
         headers: getAuthHeader(),
       });
@@ -138,47 +148,43 @@ export function Sidebar({
 
   if (collapsed) {
     return (
-      <aside className="w-16 flex flex-col items-center py-4 bg-[#0d0d10] border-r border-[#27272e] h-full flex-shrink-0 transition-all">
-        <div className="w-9 h-9 flex items-center justify-center mb-3">
-          <img src="/megan-logo.png" alt="Megan" className="w-8 h-8 rounded-lg object-contain" />
-        </div>
-
+      <aside className="w-[60px] flex flex-col items-center py-3 bg-ag-sidebar border-r border-ag-border h-full flex-shrink-0 transition-all duration-200">
         <button
           onClick={onToggle}
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[#18181c] transition-colors mb-4"
-          aria-label="Expand sidebar"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-ag-secondary hover:text-ag-primary hover:bg-ag-hover transition-colors mb-2.5"
+          title="Expand sidebar"
         >
-          <PanelLeftOpen className="w-5 h-5" />
+          <PanelLeftOpen className="w-4 h-4" />
         </button>
 
         <button
           onClick={onNewChat}
-          className="w-10 h-10 rounded-xl flex items-center justify-center bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 text-white shadow-coral-glow-sm transition-colors mb-6"
-          title="New Chat"
+          className="w-9 h-9 rounded-xl flex items-center justify-center bg-ag-panel hover:bg-ag-hover border border-ag-border hover:border-ag-accent/50 text-ag-accent transition-colors mb-3"
+          title="New conversation"
         >
-          <Plus className="w-5 h-5" />
+          <Plus className="w-4 h-4" />
         </button>
 
-        <div className="flex flex-col gap-2 flex-1 w-full px-2">
+        <div className="flex flex-col gap-1.5 flex-1 w-full px-2">
           <button
             onClick={() => onNavigate("chat")}
-            className={`w-full h-10 rounded-xl flex items-center justify-center transition-colors ${
+            className={`w-full h-9 rounded-xl flex items-center justify-center transition-colors ${
               currentView === "chat"
-                ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                : "text-zinc-400 hover:text-white hover:bg-[#18181c]"
+                ? "bg-ag-accent/15 text-ag-accent border border-ag-accent/30"
+                : "text-ag-secondary hover:text-ag-primary hover:bg-ag-hover"
             }`}
-            title="Chat Assistant"
+            title="Assistant Chat"
           >
-            <MessageSquare className="w-5 h-5" />
+            <MessageSquare className="w-4 h-4" />
           </button>
 
           {onOpenVoiceMode && (
             <button
               onClick={onOpenVoiceMode}
-              className="w-full h-10 rounded-xl flex items-center justify-center text-zinc-400 hover:text-rose-400 hover:bg-[#18181c] transition-colors"
-              title="Voice Chat Mode (Live speech conversation)"
+              className="w-full h-9 rounded-xl flex items-center justify-center text-ag-secondary hover:text-ag-accent hover:bg-ag-hover transition-colors"
+              title="Voice Live Mode"
             >
-              <Headphones className="w-5 h-5" />
+              <Headphones className="w-4 h-4" />
             </button>
           )}
 
@@ -189,193 +195,249 @@ export function Sidebar({
               <button
                 key={item.id}
                 onClick={() => onNavigate(item.id)}
-                className={`w-full h-10 rounded-xl flex items-center justify-center transition-colors ${
+                className={`w-full h-9 rounded-xl flex items-center justify-center transition-colors ${
                   isActive
-                    ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                    : "text-zinc-400 hover:text-white hover:bg-[#18181c]"
+                    ? "bg-ag-accent/15 text-ag-accent border border-ag-accent/30"
+                    : "text-ag-secondary hover:text-ag-primary hover:bg-ag-hover"
                 }`}
                 title={item.label}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4" />
               </button>
             );
           })}
         </div>
 
+        {onToggleTheme && (
+          <button
+            onClick={onToggleTheme}
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-ag-secondary hover:text-ag-primary hover:bg-ag-hover transition-colors mb-1.5"
+            title={isDark ? "Switch to Light theme" : "Switch to Dark theme"}
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        )}
+
         <button
           onClick={onOpenAuth}
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[#18181c] transition-colors mt-auto"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-ag-secondary hover:text-ag-primary hover:bg-ag-hover transition-colors"
           title={currentUser ? currentUser.username : "Sign In / Register"}
         >
-          <User className="w-5 h-5" />
+          <User className="w-4 h-4" />
         </button>
       </aside>
     );
   }
 
   return (
-    <aside className="w-64 flex flex-col bg-[#0d0d10] border-r border-[#27272e] h-full flex-shrink-0 transition-all">
-      {/* ── TOP SECTION (Matching Sketch: Logo, New Chat, Workspaces, Recent Chats) ── */}
-      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-        {/* Brand Header */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#27272e] flex-shrink-0">
-          <div className="flex items-center gap-2.5">
-            <img src="/megan-logo.png" alt="Megan AI" className="w-8 h-8 rounded-lg object-contain shadow-sm" />
-            <span className="text-sm font-bold text-zinc-100 tracking-tight">Megan AI</span>
+    <aside className="w-[260px] flex flex-col bg-ag-sidebar border-r border-ag-border h-full flex-shrink-0 transition-all duration-200 select-none">
+      {/* Top Brand Bar */}
+      <div className="flex items-center justify-between px-3.5 py-3 border-b border-ag-border flex-shrink-0">
+        <div className="flex items-center gap-2.5">
+          <MeganMark size={26} />
+          <div className="flex items-center gap-1.5">
+            <span className="text-[13px] font-semibold text-ag-primary tracking-tight">
+              Megan
+            </span>
+            <span className="px-1.5 py-0.5 rounded-md text-[9px] font-mono bg-ag-panel border border-ag-border text-ag-muted">
+              Desktop
+            </span>
           </div>
-          <button
-            onClick={onToggle}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-[#18181c] transition-colors"
-            aria-label="Collapse sidebar"
-          >
-            <PanelLeftClose className="w-4 h-4" />
-          </button>
         </div>
-
-        {/* New Chat Button */}
-        <div className="p-3 flex-shrink-0">
-          <button
-            onClick={onNewChat}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 text-white text-xs font-semibold shadow-coral-glow-sm transition-all active:scale-[0.99]"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Chat</span>
-          </button>
-        </div>
-
-        {/* Workspace Feature Views */}
-        <div className="px-3 pb-2 flex flex-col gap-1 flex-shrink-0">
-          <div className="px-2 py-1 text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
-            Workspace Tools
-          </div>
-
-          <button
-            onClick={() => onNavigate("chat")}
-            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors ${
-              currentView === "chat"
-                ? "bg-rose-500/15 text-rose-300 font-semibold border border-rose-500/30"
-                : "text-zinc-400 hover:text-zinc-100 hover:bg-[#18181c]"
-            }`}
-          >
-            <MessageSquare className="w-4 h-4 text-rose-400" />
-            <span>Chat Assistant</span>
-          </button>
-
-          {onOpenVoiceMode && (
-            <button
-              onClick={onOpenVoiceMode}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors text-zinc-400 hover:text-zinc-100 hover:bg-[#18181c]"
-            >
-              <div className="flex items-center gap-2.5">
-                <Headphones className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                <span>Voice Chat Mode</span>
-              </div>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-rose-500/20 text-rose-300 font-medium border border-rose-500/30">
-                Live
-              </span>
-            </button>
-          )}
-
-          {FEATURES.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors ${
-                  isActive
-                    ? "bg-rose-500/15 text-rose-300 font-semibold border border-rose-500/30"
-                    : "text-zinc-400 hover:text-zinc-100 hover:bg-[#18181c]"
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                  <span>{item.label}</span>
-                </div>
-                {item.badge && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-rose-500/20 text-rose-300 font-medium border border-rose-500/30">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Recent Conversations */}
-        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
-          <div className="px-2 py-1 text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-            <span>Recent Chats</span>
-            {loading && <span className="text-[10px] text-zinc-500 lowercase">syncing...</span>}
-          </div>
-
-          {sessions.length === 0 && !loading && (
-            <div className="px-3 py-6 text-xs text-zinc-500 text-center">
-              No conversations yet
-            </div>
-          )}
-
-          {sessions.map((session) => {
-            const isActive = currentSessionId === session.session_id && currentView === "chat";
-            const title = generateTitle(session.preview);
-            const relTime = formatRelative(session.created_at);
-
-            return (
-              <div key={session.session_id} className="relative group">
-                <button
-                  onClick={() => onSelectSession(session.session_id)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors ${
-                    isActive
-                      ? "bg-rose-500/15 text-rose-300 font-semibold border border-rose-500/30"
-                      : "text-zinc-400 hover:text-zinc-100 hover:bg-[#18181c]"
-                  }`}
-                >
-                  <span className="truncate flex-1 text-left">{title}</span>
-                  <span className="text-[10px] text-zinc-500 flex-shrink-0">{relTime}</span>
-                </button>
-
-                <button
-                  onClick={() => setMenuOpen(menuOpen === session.session_id ? null : session.session_id)}
-                  className="absolute right-1.5 top-2 w-5 h-5 rounded flex items-center justify-center text-zinc-500 hover:text-white hover:bg-zinc-800 opacity-0 group-hover:opacity-100 transition-opacity"
-                  aria-label="Options"
-                >
-                  <MoreVertical className="w-3 h-3" />
-                </button>
-
-                {menuOpen === session.session_id && (
-                  <div className="absolute right-2 top-8 bg-[#18181c] border border-[#27272e] rounded-xl shadow-xl py-1 z-20 min-w-[110px] animate-fade-in">
-                    <button
-                      onClick={(e) => handleDelete(e, session.session_id)}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rose-400 hover:bg-rose-950/40 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <button
+          onClick={onToggle}
+          className="w-7 h-7 rounded-lg flex items-center justify-center text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition-colors"
+          aria-label="Collapse sidebar"
+          title="Collapse sidebar"
+        >
+          <PanelLeftClose className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* ── DISTINCT HORIZONTAL DIVIDER (Exact Match to Sketch) ── */}
-      <div className="border-t-2 border-[#27272e] w-full" />
+      {/* Quick Command Search & New Conversation */}
+      <div className="p-3 space-y-2 flex-shrink-0">
+        {onOpenPalette && (
+          <button
+            onClick={onOpenPalette}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-ag-panel border border-ag-border hover:border-ag-strong text-[11px] text-ag-muted hover:text-ag-secondary transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="w-3.5 h-3.5" />
+              <span>Command palette...</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded bg-ag-elevated border border-ag-border text-[9px] font-mono text-ag-muted">
+              Ctrl+K
+            </kbd>
+          </button>
+        )}
 
-      {/* ── BOTTOM SECTION (User Account, Telemetry, and Logout) ── */}
-      <div className="p-3 bg-[#0a0a0c] flex-shrink-0">
+        <button
+          onClick={onNewChat}
+          className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-ag-elevated hover:bg-ag-hover border border-ag-border hover:border-ag-accent/50 text-ag-primary text-xs font-medium transition-all active:scale-[0.99]"
+        >
+          <Plus className="w-3.5 h-3.5 text-ag-accent" />
+          <span>New Conversation</span>
+        </button>
+      </div>
+
+      {/* Workspace Navigation */}
+      <div className="px-2.5 pb-2 flex flex-col gap-0.5 flex-shrink-0">
+        <div className="px-2.5 py-1 text-[10px] font-mono font-medium text-ag-muted uppercase tracking-wider">
+          Workspace
+        </div>
+
+        <button
+          onClick={() => onNavigate("chat")}
+          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs transition-colors ${
+            currentView === "chat"
+              ? "bg-ag-accent/12 text-ag-primary font-medium border border-ag-accent/25"
+              : "text-ag-secondary hover:text-ag-primary hover:bg-ag-hover/70 border border-transparent"
+          }`}
+        >
+          <MessageSquare
+            className={`w-3.5 h-3.5 ${currentView === "chat" ? "text-ag-accent" : "text-ag-muted"}`}
+          />
+          <span>Assistant</span>
+        </button>
+
+        {onOpenVoiceMode && (
+          <button
+            onClick={onOpenVoiceMode}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors text-ag-secondary hover:text-ag-primary hover:bg-ag-hover/70 border border-transparent"
+          >
+            <div className="flex items-center gap-2.5">
+              <Headphones className="w-3.5 h-3.5 text-ag-accent flex-shrink-0" />
+              <span>Voice Live</span>
+            </div>
+            <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-mono bg-ag-accent/12 text-ag-accent border border-ag-accent/25">
+              <span className="w-1.5 h-1.5 rounded-full bg-ag-accent animate-pulse" />
+              Live
+            </span>
+          </button>
+        )}
+
+        {FEATURES.map((item) => {
+          const Icon = item.icon;
+          const isActive = currentView === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onNavigate(item.id)}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs transition-colors ${
+                isActive
+                  ? "bg-ag-accent/12 text-ag-primary font-medium border border-ag-accent/25"
+                  : "text-ag-secondary hover:text-ag-primary hover:bg-ag-hover/70 border border-transparent"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Icon
+                  className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? "text-ag-accent" : "text-ag-muted"}`}
+                />
+                <span>{item.label}</span>
+              </div>
+              {item.badge && (
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-ag-panel border border-ag-border text-ag-secondary">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Recent Threads */}
+      <div className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5 border-t border-ag-border/60 mt-1">
+        <div className="px-2.5 py-1 text-[10px] font-mono font-medium text-ag-muted uppercase tracking-wider flex items-center justify-between">
+          <span>Conversations</span>
+          {loading && <span className="text-[9px] lowercase">sync...</span>}
+        </div>
+
+        {sessions.length === 0 && !loading && (
+          <div className="px-3 py-6 text-[11px] text-ag-muted text-center">
+            No conversations yet
+          </div>
+        )}
+
+        {sessions.map((session) => {
+          const isActive = currentSessionId === session.session_id && currentView === "chat";
+          const title = generateTitle(session.preview);
+          const relTime = formatRelative(session.created_at);
+
+          return (
+            <div key={session.session_id} className="relative group">
+              <button
+                onClick={() => onSelectSession(session.session_id)}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition-colors ${
+                  isActive
+                    ? "bg-ag-accent/12 text-ag-primary font-medium border border-ag-accent/25"
+                    : "text-ag-secondary hover:text-ag-primary hover:bg-ag-hover/60 border border-transparent"
+                }`}
+              >
+                <span className="truncate flex-1 text-left">{title}</span>
+                <span className="text-[10px] font-mono text-ag-muted flex-shrink-0 group-hover:opacity-0 transition-opacity">
+                  {relTime}
+                </span>
+              </button>
+
+              <button
+                onClick={() => setMenuOpen(menuOpen === session.session_id ? null : session.session_id)}
+                className="absolute right-1.5 top-1.5 w-5 h-5 rounded flex items-center justify-center text-ag-muted hover:text-ag-primary hover:bg-ag-hover opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-label="Conversation options"
+              >
+                <MoreVertical className="w-3 h-3" />
+              </button>
+
+              {menuOpen === session.session_id && (
+                <div className="absolute right-2 top-8 bg-ag-panel border border-ag-strong rounded-xl shadow-ag-panel py-1 z-20 min-w-[115px] animate-fade-in">
+                  <button
+                    onClick={(e) => handleDelete(e, session.session_id)}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-400 hover:bg-red-500/10 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Bottom Footer: Appearance + Account */}
+      <div className="p-2.5 border-t border-ag-border bg-ag-sidebar space-y-2 flex-shrink-0">
+        {onToggleTheme && (
+          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-ag-panel border border-ag-border text-[11px]">
+            <span className="text-ag-secondary font-medium">Appearance</span>
+            <button
+              onClick={onToggleTheme}
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-ag-elevated hover:bg-ag-hover border border-ag-border text-ag-primary transition-colors font-mono text-[10px]"
+            >
+              {isDark ? (
+                <>
+                  <Moon className="w-3 h-3 text-ag-accent" />
+                  <span>Obsidian</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="w-3 h-3 text-amber-500" />
+                  <span>Daylight</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {currentUser ? (
-          <div className="flex items-center justify-between p-2.5 rounded-2xl bg-[#141418] border border-[#27272e]">
+          <div className="flex items-center justify-between p-2 rounded-xl bg-ag-panel border border-ag-border">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 flex-shrink-0 font-bold text-xs">
+              <div className="w-7 h-7 rounded-lg bg-ag-accent/15 border border-ag-accent/30 flex items-center justify-center text-ag-accent flex-shrink-0 font-semibold text-[11px]">
                 {currentUser.username.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-zinc-200 truncate">
+                <div className="text-xs font-medium text-ag-primary truncate">
                   {currentUser.display_name || currentUser.username}
                 </div>
-                <div className="text-[10px] text-zinc-500 truncate">
+                <div className="text-[10px] font-mono text-ag-muted truncate">
                   @{currentUser.username}
                 </div>
               </div>
@@ -383,7 +445,7 @@ export function Sidebar({
 
             <button
               onClick={onLogout}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-rose-400 hover:bg-[#18181c] transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-ag-muted hover:text-red-400 hover:bg-ag-hover transition-colors"
               title="Sign out"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -392,12 +454,13 @@ export function Sidebar({
         ) : (
           <button
             onClick={onOpenAuth}
-            className="w-full flex items-center justify-between p-2.5 rounded-2xl bg-[#141418] border border-[#27272e] hover:border-rose-500/50 text-zinc-300 hover:text-rose-400 transition-all text-xs font-medium"
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-ag-panel border border-ag-border hover:border-ag-accent/50 text-ag-secondary hover:text-ag-primary transition-all text-xs font-medium"
           >
             <div className="flex items-center gap-2">
-              <LogIn className="w-4 h-4 text-rose-400" />
-              <span>Sign In / Create Account</span>
+              <LogIn className="w-3.5 h-3.5 text-ag-accent" />
+              <span>Sign In / Account</span>
             </div>
+            <span className="text-[9px] font-mono text-ag-muted">Alt+Space</span>
           </button>
         )}
       </div>

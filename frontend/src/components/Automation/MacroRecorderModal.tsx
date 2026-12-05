@@ -33,7 +33,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
   const [runResult, setRunResult] = useState<MacroRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Editor state for adding a new step
   const [showAddStep, setShowAddStep] = useState<boolean>(false);
   const [newActionType, setNewActionType] = useState<string>("app_launch");
   const [newParamKey, setNewParamKey] = useState<string>("app_name");
@@ -41,7 +40,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
   const [newStepDesc, setNewStepDesc] = useState<string>("");
   const [newStepDelay, setNewStepDelay] = useState<number>(0.5);
 
-  // New Macro form state
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
   const [newMacroName, setNewMacroName] = useState<string>("");
   const [newMacroDesc, setNewMacroDesc] = useState<string>("");
@@ -53,19 +51,18 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
       if (res.ok) {
         const data: Macro[] = await res.json();
         setMacros(data);
-        if (data.length > 0 && !selectedMacro) {
-          setSelectedMacro(data[0]);
-        } else if (selectedMacro) {
-          const updated = data.find((m) => m.id === selectedMacro.id);
-          if (updated) setSelectedMacro(updated);
-        }
+        setSelectedMacro((prev) => {
+          if (data.length === 0) return null;
+          if (!prev) return data[0];
+          return data.find((m) => m.id === prev.id) || data[0];
+        });
       }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
-  }, [selectedMacro]);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -75,7 +72,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
     }
   }, [isOpen, fetchMacros]);
 
-  // Run macro
   const handleRunMacro = async (macroId: string) => {
     setRunning(true);
     setRunResult(null);
@@ -98,7 +94,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
     }
   };
 
-  // Delete macro
   const handleDeleteMacro = async (macroId: string) => {
     try {
       const res = await fetch(`${API_BASE}/api/macros/${macroId}`, {
@@ -114,7 +109,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
     }
   };
 
-  // Create new macro
   const handleSaveNewMacro = async () => {
     if (!newMacroName.trim()) return;
     try {
@@ -141,7 +135,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
     }
   };
 
-  // Append step to selected macro
   const handleAddStep = async () => {
     if (!selectedMacro) return;
 
@@ -188,7 +181,6 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
     }
   };
 
-  // Delete step
   const handleDeleteStep = async (stepIdx: number) => {
     if (!selectedMacro) return;
     const updatedSteps = selectedMacro.steps.filter((_, idx) => idx !== stepIdx);
@@ -213,51 +205,50 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
       case "app_launch":
         return <Folder className="w-3.5 h-3.5 text-emerald-400" />;
       case "open_url":
-        return <Globe className="w-3.5 h-3.5 text-sky-400" />;
+        return <Globe className="w-3.5 h-3.5 text-ag-cyan" />;
       case "hotkey":
-        return <Command className="w-3.5 h-3.5 text-purple-400" />;
+        return <Command className="w-3.5 h-3.5 text-ag-accent" />;
       case "type_text":
         return <Keyboard className="w-3.5 h-3.5 text-amber-400" />;
       case "click":
-        return <MousePointer className="w-3.5 h-3.5 text-pink-400" />;
+        return <MousePointer className="w-3.5 h-3.5 text-ag-indigo" />;
       case "delay":
-        return <Clock className="w-3.5 h-3.5 text-zinc-400" />;
+        return <Clock className="w-3.5 h-3.5 text-ag-muted" />;
       case "shell_command":
         return <Terminal className="w-3.5 h-3.5 text-teal-400" />;
       default:
-        return <Command className="w-3.5 h-3.5 text-zinc-400" />;
+        return <Command className="w-3.5 h-3.5 text-ag-muted" />;
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="flex flex-col w-full max-w-5xl h-[88vh] bg-surface-950 border border-surface-700 rounded-2xl shadow-2xl overflow-hidden">
-        
-        {/* Modal Top Header */}
-        <div className="flex items-center justify-between px-6 py-3.5 border-b border-surface-700 bg-surface-900/80">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-fade-in">
+      <div className="flex flex-col w-full max-w-5xl h-[88vh] bg-ag-sidebar border border-ag-strong rounded-2xl shadow-ag-panel overflow-hidden">
+        {/* Top Header */}
+        <div className="flex items-center justify-between px-6 py-3.5 border-b border-ag-border bg-ag-panel">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl megan-gradient flex items-center justify-center shadow-glow-sm">
-              <Command className="w-4 h-4 text-white" />
+            <div className="w-8 h-8 rounded-xl bg-ag-accent/15 border border-ag-accent/30 flex items-center justify-center text-ag-accent">
+              <Command className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-white">Autonomous Workflow Macro Recorder</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-megan-950 text-megan-300 border border-megan-800/50">
-                  Feature #16
+                <h2 className="text-sm font-semibold text-ag-primary">Workflow Macro Studio</h2>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/12 text-ag-accent border border-ag-accent/25">
+                  Automation
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400">
-                Record, parameterize, and execute multi-step desktop sequences via safe automation
+              <p className="text-[11px] text-ag-secondary">
+                Build, simulate, and replay multi-step desktop automation sequences
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               onClick={() => setIsCreatingNew(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-megan-600 hover:bg-megan-500 text-white transition shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-ag-accent hover:bg-ag-accent-hover text-white transition shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Macro</span>
@@ -265,28 +256,27 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-surface-700 transition"
+              className="p-1.5 rounded-lg text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Modal Main Area */}
-        <div className="flex flex-1 overflow-hidden divide-x divide-surface-700">
-          
-          {/* Left Column: Macro Directory */}
-          <div className="w-80 flex flex-col bg-surface-900/40 overflow-hidden flex-shrink-0">
-            <div className="px-4 py-3 border-b border-surface-700 flex items-center justify-between text-xs">
-              <span className="font-semibold text-zinc-400 uppercase tracking-wider text-[10px]">
+        {/* Main Split Area */}
+        <div className="flex flex-1 overflow-hidden divide-x divide-ag-border">
+          {/* Left Column */}
+          <div className="w-72 md:w-80 flex flex-col bg-ag-panel/40 overflow-hidden flex-shrink-0">
+            <div className="px-4 py-3 border-b border-ag-border flex items-center justify-between text-xs">
+              <span className="font-mono font-semibold text-ag-muted uppercase tracking-wider text-[10px]">
                 Saved Macros ({macros.length})
               </span>
               <button
                 onClick={fetchMacros}
-                className="text-zinc-500 hover:text-zinc-300 transition"
+                className="text-ag-muted hover:text-ag-primary transition"
                 title="Refresh macros"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-ag-accent" : ""}`} />
               </button>
             </div>
 
@@ -299,29 +289,28 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                     onClick={() => {
                       setSelectedMacro(m);
                       setRunResult(null);
+                      setIsCreatingNew(false);
                     }}
                     className={`p-3 rounded-xl border text-left cursor-pointer transition flex flex-col gap-1.5 ${
                       isSelected
-                        ? "bg-surface-800 border-megan-500/60 shadow-glow-sm text-white"
-                        : "bg-surface-800/40 border-surface-700/60 text-zinc-400 hover:text-zinc-200 hover:bg-surface-800/70"
+                        ? "bg-ag-accent/12 border-ag-accent/40 text-ag-primary"
+                        : "bg-ag-panel border-ag-border text-ag-secondary hover:text-ag-primary hover:bg-ag-elevated"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-xs truncate max-w-[170px] text-zinc-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-xs truncate text-ag-primary">
                         {m.name}
                       </span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-700 text-zinc-400">
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-ag-elevated border border-ag-border text-ag-muted flex-shrink-0">
                         {m.steps.length} steps
                       </span>
                     </div>
 
                     {m.description && (
-                      <p className="text-[11px] text-zinc-500 line-clamp-1">
-                        {m.description}
-                      </p>
+                      <p className="text-[11px] text-ag-muted line-clamp-1">{m.description}</p>
                     )}
 
-                    <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 border-t border-surface-700/40">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-ag-muted pt-1 border-t border-ag-border/50">
                       <span>Runs: {m.run_count}</span>
                       <span>{m.last_run ? m.last_run.slice(0, 10) : "Never run"}</span>
                     </div>
@@ -331,14 +320,13 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
             </div>
           </div>
 
-          {/* Right Column: Macro Detail, Step Visualizer, and Execution Output */}
-          <div className="flex-1 flex flex-col bg-surface-950 overflow-hidden">
+          {/* Right Column */}
+          <div className="flex-1 flex flex-col bg-ag-canvas overflow-hidden">
             {isCreatingNew ? (
-              /* Create New Macro Form */
               <div className="p-6 max-w-lg space-y-4">
-                <h3 className="text-sm font-semibold text-white">Create New Workflow Macro</h3>
+                <h3 className="text-sm font-semibold text-ag-primary">Create New Workflow Macro</h3>
                 <div>
-                  <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block mb-1">
+                  <label className="text-[10px] font-mono font-semibold text-ag-muted uppercase tracking-wider block mb-1">
                     Macro Name
                   </label>
                   <input
@@ -346,32 +334,32 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                     value={newMacroName}
                     onChange={(e) => setNewMacroName(e.target.value)}
                     placeholder="e.g. Full Test Pipeline"
-                    className="w-full bg-surface-800 border border-surface-600 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-megan-500"
+                    className="w-full bg-ag-panel border border-ag-border rounded-xl px-3 py-2 text-xs text-ag-primary focus:border-ag-accent"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block mb-1">
+                  <label className="text-[10px] font-mono font-semibold text-ag-muted uppercase tracking-wider block mb-1">
                     Description
                   </label>
                   <textarea
                     value={newMacroDesc}
                     onChange={(e) => setNewMacroDesc(e.target.value)}
-                    placeholder="Describe what this sequence of steps does..."
+                    placeholder="Describe what this sequence does..."
                     rows={3}
-                    className="w-full bg-surface-800 border border-surface-600 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-megan-500 resize-none"
+                    className="w-full bg-ag-panel border border-ag-border rounded-xl px-3 py-2 text-xs text-ag-primary focus:border-ag-accent resize-none"
                   />
                 </div>
                 <div className="flex items-center gap-2 pt-2">
                   <button
                     onClick={handleSaveNewMacro}
                     disabled={!newMacroName.trim()}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-megan text-white disabled:opacity-50 transition"
+                    className="px-4 py-2 rounded-xl text-xs font-medium bg-ag-accent hover:bg-ag-accent-hover text-white disabled:opacity-50 transition"
                   >
                     Save Macro
                   </button>
                   <button
                     onClick={() => setIsCreatingNew(false)}
-                    className="px-3 py-2 rounded-xl text-xs font-medium bg-surface-800 text-zinc-400 hover:text-white transition"
+                    className="px-3 py-2 rounded-xl text-xs font-medium bg-ag-elevated text-ag-secondary hover:text-ag-primary transition"
                   >
                     Cancel
                   </button>
@@ -379,43 +367,44 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
               </div>
             ) : selectedMacro ? (
               <div className="flex flex-col h-full overflow-hidden">
-                
-                {/* Macro Detail Header Toolbar */}
-                <div className="px-6 py-3 border-b border-surface-700 bg-surface-900/40 flex items-center justify-between">
+                <div className="px-6 py-3.5 border-b border-ag-border bg-ag-panel/50 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-ag-primary flex items-center gap-2">
                       {selectedMacro.name}
-                      <span className="text-[10px] font-mono text-zinc-500">[{selectedMacro.id}]</span>
+                      <span className="text-[10px] font-mono text-ag-muted">
+                        [{selectedMacro.id}]
+                      </span>
                     </h3>
-                    <p className="text-[11px] text-zinc-400">{selectedMacro.description || "No description provided."}</p>
+                    <p className="text-[11px] text-ag-secondary">
+                      {selectedMacro.description || "No description provided."}
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-2.5">
-                    {/* Dry Run Checkbox */}
-                    <label className="flex items-center gap-1.5 text-xs text-zinc-400 cursor-pointer">
+                    <label className="flex items-center gap-1.5 text-xs text-ag-secondary cursor-pointer">
                       <input
                         type="checkbox"
                         checked={dryRun}
                         onChange={(e) => setDryRun(e.target.checked)}
-                        className="rounded accent-purple-600"
+                        className="rounded accent-blue-500"
                       />
-                      <span>Dry Run (Simulation)</span>
+                      <span>Dry Run</span>
                     </label>
 
-                    {/* Run Macro Button */}
                     <button
                       onClick={() => handleRunMacro(selectedMacro.id)}
                       disabled={running || selectedMacro.steps.length === 0}
-                      className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold bg-gradient-megan text-white shadow-glow-sm hover:shadow-glow disabled:opacity-50 transition"
+                      className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-medium bg-ag-accent hover:bg-ag-accent-hover text-white shadow-ag-glow-sm disabled:opacity-40 transition"
                     >
                       <Play className={`w-3.5 h-3.5 fill-current ${running ? "animate-spin" : ""}`} />
-                      <span>{running ? "Executing..." : dryRun ? "Simulate Sequence" : "Run Macro"}</span>
+                      <span>
+                        {running ? "Executing..." : dryRun ? "Simulate Sequence" : "Run Macro"}
+                      </span>
                     </button>
 
-                    {/* Delete Macro Button */}
                     <button
                       onClick={() => handleDeleteMacro(selectedMacro.id)}
-                      className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-surface-800 transition"
+                      className="p-1.5 rounded-lg text-ag-muted hover:text-red-400 hover:bg-ag-hover transition"
                       title="Delete macro"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -423,39 +412,43 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                   </div>
                 </div>
 
-                {/* Execution Results Banner */}
                 {runResult && (
-                  <div className={`px-6 py-2.5 border-b text-xs flex items-center justify-between ${
-                    runResult.success
-                      ? "bg-emerald-950/40 border-emerald-800/50 text-emerald-300"
-                      : "bg-red-950/40 border-red-800/50 text-red-300"
-                  }`}>
+                  <div
+                    className={`px-6 py-2.5 border-b border-ag-border text-xs flex items-center justify-between ${
+                      runResult.success
+                        ? "bg-emerald-500/10 text-emerald-400"
+                        : "bg-red-500/10 text-red-400"
+                    }`}
+                  >
                     <div className="flex items-center gap-2">
-                      {runResult.success ? <Check className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-red-400" />}
+                      {runResult.success ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
                       <span>
-                        Sequence {runResult.success ? "completed successfully" : "failed"} ({runResult.steps_executed}/{runResult.steps_total} steps in {runResult.duration_seconds}s)
+                        Sequence {runResult.success ? "completed" : "failed"} (
+                        {runResult.steps_executed}/{runResult.steps_total} steps in{" "}
+                        {runResult.duration_seconds}s)
                       </span>
-                      {runResult.dry_run && <span className="font-mono text-[10px] opacity-70">[Simulated]</span>}
+                      {runResult.dry_run && (
+                        <span className="font-mono text-[10px] opacity-80">[Simulated]</span>
+                      )}
                     </div>
                   </div>
                 )}
 
                 {error && (
-                  <div className="mx-6 my-2 p-2.5 rounded-xl bg-red-950/40 border border-red-800/50 text-red-300 text-xs flex items-center gap-1.5">
+                  <div className="mx-6 my-2 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                     <span>{error}</span>
                   </div>
                 )}
 
-                {/* Step Sequence List */}
                 <div className="flex-1 overflow-y-auto p-6 space-y-3">
                   <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                    <h4 className="text-[10px] font-mono font-semibold text-ag-muted uppercase tracking-wider">
                       Sequence Steps ({selectedMacro.steps.length})
                     </h4>
                     <button
                       onClick={() => setShowAddStep(true)}
-                      className="flex items-center gap-1 text-xs font-medium text-megan-400 hover:text-megan-300 transition"
+                      className="flex items-center gap-1 text-xs font-medium text-ag-accent hover:text-ag-accent-hover transition"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Step</span>
@@ -463,11 +456,11 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                   </div>
 
                   {selectedMacro.steps.length === 0 ? (
-                    <div className="p-8 text-center border border-dashed border-surface-700 rounded-2xl text-xs text-zinc-500">
+                    <div className="p-8 text-center border border-dashed border-ag-border rounded-2xl text-xs text-ag-muted">
                       <p>This macro has no steps yet.</p>
                       <button
                         onClick={() => setShowAddStep(true)}
-                        className="mt-2 text-megan-400 hover:underline"
+                        className="mt-2 text-ag-accent hover:underline"
                       >
                         Add your first step
                       </button>
@@ -476,27 +469,27 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                     selectedMacro.steps.map((step, idx) => (
                       <div
                         key={step.step_id || idx}
-                        className="flex items-center justify-between p-3.5 rounded-xl bg-surface-900 border border-surface-700 hover:border-surface-600 transition group"
+                        className="flex items-center justify-between p-3.5 rounded-xl bg-ag-panel border border-ag-border hover:border-ag-strong transition group"
                       >
                         <div className="flex items-center gap-3">
-                          <span className="w-5 h-5 rounded-full bg-surface-800 text-[11px] font-mono text-zinc-400 flex items-center justify-center">
+                          <span className="w-5 h-5 rounded-full bg-ag-elevated text-[11px] font-mono text-ag-secondary flex items-center justify-center">
                             {idx + 1}
                           </span>
-                          <div className="p-2 rounded-lg bg-surface-800 border border-surface-700">
+                          <div className="p-2 rounded-lg bg-ag-canvas border border-ag-border">
                             {getStepIcon(step.action_type)}
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs text-zinc-200">
+                              <span className="font-mono text-xs text-ag-primary">
                                 {step.action_type}
                               </span>
                               {step.delay_before > 0 && (
-                                <span className="text-[10px] text-zinc-500 font-mono">
+                                <span className="text-[10px] text-ag-muted font-mono">
                                   delay: {step.delay_before}s
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-zinc-400 truncate max-w-md">
+                            <p className="text-[11px] text-ag-secondary truncate max-w-md">
                               {step.description || JSON.stringify(step.params)}
                             </p>
                           </div>
@@ -504,7 +497,7 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
 
                         <button
                           onClick={() => handleDeleteStep(idx)}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-zinc-600 hover:text-red-400 hover:bg-surface-800 transition"
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-ag-muted hover:text-red-400 hover:bg-ag-hover transition"
                           title="Remove step"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -513,13 +506,14 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                     ))
                   )}
 
-                  {/* Add Step Drawer */}
                   {showAddStep && (
-                    <div className="p-4 rounded-xl border border-megan-700/50 bg-surface-900 space-y-3 animate-in fade-in">
-                      <h5 className="text-xs font-bold text-white">Add Workflow Step</h5>
+                    <div className="p-4 rounded-xl border border-ag-accent/35 bg-ag-panel space-y-3 animate-fade-in">
+                      <h5 className="text-xs font-semibold text-ag-primary">Add Workflow Step</h5>
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <label className="text-[11px] text-zinc-400 block mb-1">Action Type</label>
+                          <label className="text-[11px] text-ag-secondary block mb-1">
+                            Action Type
+                          </label>
                           <select
                             value={newActionType}
                             onChange={(e) => {
@@ -532,7 +526,7 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                               else if (val === "delay") setNewParamKey("seconds");
                               else if (val === "shell_command") setNewParamKey("command");
                             }}
-                            className="w-full bg-surface-800 border border-surface-600 rounded-lg px-2.5 py-1.5 text-zinc-200 focus:outline-none"
+                            className="w-full bg-ag-canvas border border-ag-border rounded-lg px-2.5 py-1.5 text-ag-primary focus:border-ag-accent"
                           >
                             <option value="app_launch">Launch Application</option>
                             <option value="open_url">Open URL in Browser</option>
@@ -544,7 +538,7 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                         </div>
 
                         <div>
-                          <label className="text-[11px] text-zinc-400 block mb-1">
+                          <label className="text-[11px] text-ag-secondary block mb-1">
                             Parameter ({newParamKey})
                           </label>
                           <input
@@ -562,30 +556,34 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                                 ? "seconds e.g. 1.5"
                                 : "parameter value"
                             }
-                            className="w-full bg-surface-800 border border-surface-600 rounded-lg px-2.5 py-1.5 text-zinc-200 focus:outline-none"
+                            className="w-full bg-ag-canvas border border-ag-border rounded-lg px-2.5 py-1.5 text-ag-primary focus:border-ag-accent"
                           />
                         </div>
 
                         <div className="col-span-2">
-                          <label className="text-[11px] text-zinc-400 block mb-1">Step Description</label>
+                          <label className="text-[11px] text-ag-secondary block mb-1">
+                            Step Description
+                          </label>
                           <input
                             type="text"
                             value={newStepDesc}
                             onChange={(e) => setNewStepDesc(e.target.value)}
                             placeholder="e.g. Launch editor and prepare workspace"
-                            className="w-full bg-surface-800 border border-surface-600 rounded-lg px-2.5 py-1.5 text-zinc-200 focus:outline-none"
+                            className="w-full bg-ag-canvas border border-ag-border rounded-lg px-2.5 py-1.5 text-ag-primary focus:border-ag-accent"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[11px] text-zinc-400 block mb-1">Pre-step Delay (seconds)</label>
+                          <label className="text-[11px] text-ag-secondary block mb-1">
+                            Pre-step Delay (seconds)
+                          </label>
                           <input
                             type="number"
                             step="0.1"
                             min="0"
                             value={newStepDelay}
                             onChange={(e) => setNewStepDelay(parseFloat(e.target.value) || 0)}
-                            className="w-full bg-surface-800 border border-surface-600 rounded-lg px-2.5 py-1.5 text-zinc-200 focus:outline-none"
+                            className="w-full bg-ag-canvas border border-ag-border rounded-lg px-2.5 py-1.5 text-ag-primary focus:border-ag-accent"
                           />
                         </div>
                       </div>
@@ -594,13 +592,13 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                         <button
                           onClick={handleAddStep}
                           disabled={!newParamVal.trim()}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-megan-600 text-white disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-ag-accent hover:bg-ag-accent-hover text-white disabled:opacity-40"
                         >
                           Append Step
                         </button>
                         <button
                           onClick={() => setShowAddStep(false)}
-                          className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white"
+                          className="px-3 py-1.5 rounded-lg text-xs text-ag-secondary hover:text-ag-primary"
                         >
                           Cancel
                         </button>
@@ -608,17 +606,14 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                     </div>
                   )}
                 </div>
-
               </div>
             ) : (
-              <div className="flex items-center justify-center h-full text-xs text-zinc-500">
+              <div className="flex items-center justify-center h-full text-xs text-ag-muted">
                 Select a macro from the left or create a new one.
               </div>
             )}
           </div>
-
         </div>
-
       </div>
     </div>
   );
