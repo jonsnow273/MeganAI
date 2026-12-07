@@ -113,7 +113,7 @@ async function createMainWindow() {
     minWidth: 960,
     minHeight: 640,
     title: "Megan AI - Intelligent Desktop Assistant",
-    backgroundColor: "#09090b",
+    backgroundColor: "#111317",
     icon: iconPath,
     show: false,
     autoHideMenuBar: true,

@@ -1,8 +1,11 @@
 import { useState, useCallback, useEffect } from "react";
-import { X, PanelLeftOpen } from "lucide-react";
-import { useChat } from "./hooks/useChat";
+import { X, PanelLeftOpen, PanelRightOpen, PanelRightClose } from "lucide-react";
+import { useChat, type Attachment } from "./hooks/useChat";
 import { useSpeech } from "./hooks/useSpeech";
+import { useTheme } from "./hooks/useTheme";
 import { Sidebar } from "./components/Layout/Sidebar";
+import { WorkspaceInspector } from "./components/Layout/WorkspaceInspector";
+import { CommandPalette } from "./components/Layout/CommandPalette";
 import { ChatArea } from "./components/Chat/ChatArea";
 import { VoiceModeModal } from "./components/Voice/VoiceModeModal";
 import { ScreenCopilotView } from "./components/Features/ScreenCopilotView";
@@ -24,50 +27,75 @@ function getAuthHeader(): Record<string, string> {
 }
 
 export default function App() {
-  const { messages, loading, error, sessionId, sendMessage, clearChat, loadSession } = useChat();
+  const { messages, loading, error, sessionId, sendMessage, regenerateLast, clearChat, loadSession } =
+    useChat();
   const speech = useSpeech();
+  const { isDark, toggleTheme } = useTheme();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [currentView, setCurrentView] = useState<View>("chat");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
-  const [currentUser, setCurrentUser] = useState<{ username: string; display_name?: string } | null>(() => {
-    try {
-      const saved = localStorage.getItem("megan_user");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
+  const [currentUser, setCurrentUser] = useState<{ username: string; display_name?: string } | null>(
+    () => {
+      try {
+        const saved = localStorage.getItem("megan_user");
+        return saved ? JSON.parse(saved) : null;
+      } catch {
+        return null;
+      }
     }
-  });
+  );
 
-  // New Chat handler
+  // Send message in normal chat mode, respecting autoSpeak setting
+  const handleChatSend = useCallback(
+    async (text: string, attachment?: Attachment | null) => {
+      const reply = await sendMessage(text, attachment);
+      if (reply && speech.autoSpeak && !voiceModalOpen) {
+        speech.speak(reply);
+      }
+    },
+    [sendMessage, speech, voiceModalOpen]
+  );
+
+  const handleRegenerate = useCallback(async () => {
+    const reply = await regenerateLast();
+    if (reply && speech.autoSpeak && !voiceModalOpen) {
+      speech.speak(reply);
+    }
+  }, [regenerateLast, speech, voiceModalOpen]);
+
   const handleNewChat = useCallback(() => {
+    speech.stop();
     clearChat();
     setCurrentView("chat");
     setMobileMenuOpen(false);
-  }, [clearChat]);
+  }, [clearChat, speech]);
 
-  // Select session
-  const handleSelectSession = useCallback(async (sid: string) => {
-    setCurrentView("chat");
-    setMobileMenuOpen(false);
-    try {
-      const res = await fetch(`${API}/api/chat/history/${sid}`, {
-        headers: getAuthHeader(),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.messages)) {
-          loadSession(sid, data.messages);
+  const handleSelectSession = useCallback(
+    async (sid: string) => {
+      setCurrentView("chat");
+      setMobileMenuOpen(false);
+      try {
+        const res = await fetch(`${API}/api/chat/history/${sid}`, {
+          headers: getAuthHeader(),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.messages)) {
+            loadSession(sid, data.messages);
+          }
         }
+      } catch (err) {
+        console.warn("Failed to load session:", err);
       }
-    } catch (err) {
-      console.warn("Failed to load session:", err);
-    }
-  }, [loadSession]);
+    },
+    [loadSession]
+  );
 
-  // Navigate to feature view
   const handleNavigate = useCallback((view: View) => {
     setCurrentView(view);
     setMobileMenuOpen(false);
@@ -80,7 +108,21 @@ export default function App() {
     clearChat();
   }, [clearChat]);
 
-  // Close mobile menu when clicking overlay
+  // Global keyboard shortcuts: Ctrl+K (Command Palette) and Ctrl+. (Inspector)
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === ".") {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKey);
+    return () => window.removeEventListener("keydown", handleGlobalKey);
+  }, []);
+
   useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = "hidden";
@@ -93,7 +135,7 @@ export default function App() {
   }, [mobileMenuOpen]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#09090b] text-[#f4f4f6]">
+    <div className="flex h-screen overflow-hidden bg-ag-canvas text-ag-primary">
       {/* Desktop Sidebar */}
       <div className="hidden md:block">
         <Sidebar
@@ -108,6 +150,9 @@ export default function App() {
           onOpenAuth={() => setAuthModalOpen(true)}
           onLogout={handleLogout}
           onOpenVoiceMode={() => setVoiceModalOpen(true)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
         />
       </div>
 
@@ -115,17 +160,17 @@ export default function App() {
       {mobileMenuOpen && (
         <>
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 md:hidden animate-fade-in"
+            className="fixed inset-0 bg-black/65 backdrop-blur-sm z-40 md:hidden animate-fade-in"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="fixed inset-y-0 left-0 w-64 bg-[#0d0d10] z-50 md:hidden shadow-2xl border-r border-[#27272e]">
+          <div className="fixed inset-y-0 left-0 w-[260px] bg-ag-sidebar z-50 md:hidden shadow-2xl border-r border-ag-border">
             <div className="absolute top-3 right-3 z-10">
               <button
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition-colors"
                 aria-label="Close menu"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
             <Sidebar
@@ -143,46 +188,90 @@ export default function App() {
                 setMobileMenuOpen(false);
                 setVoiceModalOpen(true);
               }}
+              onOpenPalette={() => {
+                setMobileMenuOpen(false);
+                setPaletteOpen(true);
+              }}
+              isDark={isDark}
+              onToggleTheme={toggleTheme}
             />
           </div>
         </>
       )}
 
-      {/* Main Canvas Area (No top header bar) */}
-      <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden bg-[#09090b]">
-        {/* Mobile floating toggle */}
+      {/* Main Canvas Area (No top header bar line) */}
+      <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden bg-ag-canvas">
+        {/* Minimal Floating Corner Controls */}
         <div className="md:hidden absolute top-3 left-3 z-20">
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className="w-8 h-8 rounded-lg bg-[#141418] border border-[#27272e] flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
+            className="w-8 h-8 rounded-xl bg-ag-panel border border-ag-border flex items-center justify-center text-ag-secondary hover:text-ag-primary shadow-sm transition-colors"
             aria-label="Open menu"
           >
             <PanelLeftOpen className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Persistent Chat Area: Preserved when switching tabs */}
+        <div className="hidden lg:flex items-center gap-1.5 absolute top-3 right-4 z-20">
+          <button
+            onClick={() => setInspectorOpen((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium transition-all shadow-sm ${
+              inspectorOpen
+                ? "bg-ag-accent/15 border-ag-accent/35 text-ag-accent"
+                : "bg-ag-panel/90 border-ag-border text-ag-secondary hover:text-ag-primary hover:border-ag-strong"
+            }`}
+            title="Toggle Workspace Inspector (Ctrl+.)"
+          >
+            {inspectorOpen ? (
+              <PanelRightClose className="w-3.5 h-3.5" />
+            ) : (
+              <PanelRightOpen className="w-3.5 h-3.5" />
+            )}
+            <span>Inspector</span>
+          </button>
+        </div>
+
+        {/* Chat View */}
         <div className={currentView === "chat" ? "flex flex-col flex-1 min-h-0 overflow-hidden" : "hidden"}>
           <ChatArea
             messages={messages}
             loading={loading}
             error={error}
-            onSend={sendMessage}
+            onSend={handleChatSend}
+            onRegenerate={handleRegenerate}
             currentUser={currentUser}
             onOpenVoiceMode={() => setVoiceModalOpen(true)}
+            onNavigate={handleNavigate}
             isSpeaking={speech.isSpeaking}
             speakingId={speech.speakingId}
             onSpeak={speech.speak}
             onStopSpeech={speech.stop}
+            autoSpeak={speech.autoSpeak}
+            onToggleAutoSpeak={() => speech.setAutoSpeak(!speech.autoSpeak)}
           />
         </div>
 
-        {/* Feature Views */}
         {currentView === "copilot" && <ScreenCopilotView />}
         {currentView === "timemachine" && <TimeMachineView />}
         {currentView === "standup" && <StandupView />}
         {currentView === "macros" && <MacrosView />}
       </div>
+
+      {/* Antigravity Right Auxiliary Workspace Inspector */}
+      <WorkspaceInspector isOpen={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+
+      {/* Command Palette (Ctrl+K) */}
+      <CommandPalette
+        isOpen={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNewChat={handleNewChat}
+        onNavigate={handleNavigate}
+        onOpenVoiceMode={() => setVoiceModalOpen(true)}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        onToggleTheme={toggleTheme}
+        isDark={isDark}
+        onQuickPrompt={(prompt) => handleChatSend(prompt)}
+      />
 
       {/* Interactive Voice Mode Modal */}
       <VoiceModeModal
@@ -194,7 +283,7 @@ export default function App() {
         onStopSpeech={speech.stop}
       />
 
-      {/* User Account / Auth Modal */}
+      {/* Auth Modal */}
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
