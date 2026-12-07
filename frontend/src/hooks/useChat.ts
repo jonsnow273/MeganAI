@@ -151,7 +151,14 @@ export function useChat() {
             return accumulated.trim();
           }
         }
-      } catch {
+      } catch (streamErr: any) {
+        const streamDetail = streamErr?.message || "";
+        // Only fall back to non-streaming POST if stream itself failed to connect cleanly
+        if (streamDetail && !streamDetail.startsWith("HTTP ") && !streamDetail.includes("Failed to fetch")) {
+          setMessages((prev) => prev.filter((m) => m.id !== assistantId));
+          setError(streamDetail);
+          return undefined;
+        }
         try {
           const res = await fetch(`${API}/api/chat/message`, {
             method: "POST",
@@ -159,7 +166,10 @@ export function useChat() {
             body: JSON.stringify(payload),
           });
 
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => null);
+            throw new Error(errJson?.detail || `HTTP ${res.status}`);
+          }
 
           const data: ChatResponse = await res.json();
           setSessionId(data.session_id);
@@ -171,7 +181,7 @@ export function useChat() {
           return data.response;
         } catch (fallbackErr: any) {
           setMessages((prev) => prev.filter((m) => m.id !== assistantId));
-          setError(fallbackErr?.message || "Failed to generate response.");
+          setError(fallbackErr?.message || streamDetail || "Failed to generate response.");
         }
       } finally {
         setLoading(false);

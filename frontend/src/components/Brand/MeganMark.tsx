@@ -1,14 +1,70 @@
+import { useId } from "react";
+
 interface Props {
   size?: number;
   className?: string;
   glow?: boolean;
+  variant?: "default" | "brutalist";
+  isDark?: boolean;
 }
 
 /**
- * Vector Megan AI geometric mark styled in the Antigravity palette
- * (Astral Blue, Indigo, Cyan neural ribbons).
+ * Vector Megan AI geometric mark.
+ * Supports default Antigravity styling (for unedited modals) and
+ * subtle-rounded rectangular #0f0f0f / #c2bcb6 / #1e3c73 styling.
  */
-export function MeganMark({ size = 32, className = "", glow = false }: Props) {
+export function MeganMark({
+  size = 32,
+  className = "",
+  glow = false,
+  variant = "default",
+  isDark = true,
+}: Props) {
+  const clipId = useId();
+
+  if (variant === "brutalist") {
+    const baseFill = "#0f0f0f";
+    const borderStroke = isDark ? "#c2bcb6" : "#0f0f0f";
+    const letterFill = "#c2bcb6";
+    const accentFill = "#1e3c73";
+
+    return (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 128 128"
+        width={size}
+        height={size}
+        className={`flex-shrink-0 ${className}`}
+        aria-label="Megan AI"
+      >
+        <defs>
+          <clipPath id={clipId}>
+            <rect x="4" y="4" width="120" height="120" rx="10" />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          <rect x="4" y="4" width="120" height="120" fill={baseFill} />
+          <rect x="4" y="4" width="120" height="10" fill={accentFill} />
+        </g>
+        <rect
+          x="4"
+          y="4"
+          width="120"
+          height="120"
+          rx="10"
+          fill="none"
+          stroke={borderStroke}
+          strokeOpacity={isDark ? "0.35" : "1"}
+          strokeWidth="4"
+        />
+        <path
+          d="M 30 92 L 30 38 L 44 38 L 64 68 L 84 38 L 98 38 L 98 92 L 84 92 L 84 61 L 64 89 L 44 61 L 44 92 Z"
+          fill={letterFill}
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
