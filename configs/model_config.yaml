@@ -1,9 +1,9 @@
 # Megan - Model Configuration
 
 gateway:
-  primary_model: "kilo-auto/free"
-  vision_model: "nvidia/nemotron-3.5-super-vl:free"
-  alternate_model: "nvidia/nemotron-3.5-lightning:free"
+  primary_model: "gemini-3.5-flash-lite"
+  vision_model: "gemini-3.5-flash-lite"
+  alternate_model: "gemini-3.6-flash"
   base_url: "https://ai-gateway.kilo.ai/api/v1"
 
 whisper:

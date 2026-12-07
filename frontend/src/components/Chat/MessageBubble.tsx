@@ -14,20 +14,10 @@ interface Props {
   isSpeaking?: boolean;
   onSpeak?: (text: string, id: string) => void;
   onStopSpeech?: () => void;
+  isDark?: boolean;
 }
 
-const PROSE_CLASSES = `ag-prose prose prose-sm max-w-none
-  prose-p:my-2 prose-p:leading-relaxed text-sm
-  prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2
-  prose-h1:text-base prose-h2:text-sm prose-h3:text-xs
-  prose-strong:font-semibold
-  prose-ul:my-2 prose-ul:pl-5 prose-li:my-1
-  prose-ol:my-2 prose-ol:pl-5 prose-li:my-1
-  prose-blockquote:border-l-2 prose-blockquote:pl-3 prose-blockquote:my-2.5 prose-blockquote:italic
-  prose-a:underline prose-a:font-medium
-  prose-hr:border-ag-border`;
-
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, isDark }: { text: string; isDark: boolean }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
     navigator.clipboard.writeText(text);
@@ -37,11 +27,15 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       onClick={handleCopy}
-      className="p-1.5 rounded-md text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition-colors"
+      className={`p-1 rounded-[3px] border border-transparent ${
+        isDark
+          ? "text-[#c2bcb6]/55 hover:text-[#c2bcb6] hover:bg-[#191919] hover:border-[#c2bcb6]/20"
+          : "text-[#0f0f0f]/60 hover:text-[#0f0f0f] hover:bg-[#b5aea7] hover:border-[#0f0f0f]/25"
+      } transition-colors`}
       aria-label="Copy"
       title="Copy text"
     >
-      {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
     </button>
   );
 }
@@ -55,23 +49,23 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
   };
 
   return (
-    <div className="relative my-3 rounded-xl overflow-hidden border border-ag-border bg-[#0c0e13] shadow-sm">
-      <div className="flex items-center justify-between px-3.5 py-1.5 border-b border-white/[0.08] bg-[#13161e]">
-        <span className="text-[11px] text-[#9aa2b1] font-mono uppercase tracking-wider">
+    <div className="relative my-2.5 rounded-[4px] overflow-hidden border border-[#c2bcb6]/20 bg-[#0a0a0a]">
+      <div className="flex items-center justify-between px-3 py-1 border-b border-[#c2bcb6]/15 bg-[#141414]">
+        <span className="text-[10.5px] text-[#c2bcb6]/75 font-mono uppercase tracking-wider">
           {language || "text"}
         </span>
         <button
           onClick={handleCopy}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-[#9aa2b1] hover:text-white transition-colors"
+          className="flex items-center gap-1 text-[10.5px] font-mono text-[#c2bcb6]/75 hover:text-[#c2bcb6] transition-colors rounded-[3px]"
         >
           {copied ? (
             <>
-              <Check className="w-3 h-3 text-emerald-400" />
+              <Check className="w-2.5 h-2.5 text-emerald-400" />
               <span className="text-emerald-400">Copied</span>
             </>
           ) : (
             <>
-              <Copy className="w-3 h-3" />
+              <Copy className="w-2.5 h-2.5" />
               <span>Copy</span>
             </>
           )}
@@ -84,10 +78,10 @@ function CodeBlock({ language, code }: { language?: string; code: string }) {
         customStyle={{
           margin: 0,
           borderRadius: 0,
-          background: "#0c0e13",
-          fontSize: "0.81rem",
-          lineHeight: "1.55",
-          padding: "0.9rem",
+          background: "#0a0a0a",
+          fontSize: "0.75rem",
+          lineHeight: "1.5",
+          padding: "0.75rem",
         }}
         codeTagProps={{
           style: { fontFamily: "'JetBrains Mono', 'Fira Code', monospace" },
@@ -127,31 +121,45 @@ export function MessageBubble({
   isSpeaking,
   onSpeak,
   onStopSpeech,
+  isDark = true,
 }: Props) {
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
   const isUser = message.role === "user";
 
   if (isUser) {
     return (
-      <div className="flex justify-end mb-5 animate-fade-in">
-        <div className="max-w-[78%] bg-ag-elevated border border-ag-border text-ag-primary text-sm rounded-2xl px-4 py-2.5 shadow-sm whitespace-pre-wrap leading-relaxed">
+      <div className="flex justify-end mb-3.5 animate-fade-in">
+        <div
+          className={`max-w-[82%] sm:max-w-[74%] rounded-[4px] px-3 py-1.5 text-[12.5px] sm:text-[13px] whitespace-pre-wrap leading-[1.45] border ${
+            isDark
+              ? "bg-[#171717] border-[#1e3c73] text-[#c2bcb6]"
+              : "bg-[#0f0f0f] border-[#1e3c73] text-[#c2bcb6]"
+          }`}
+        >
           {message.content}
         </div>
       </div>
     );
   }
 
+  const proseStyle = isDark
+    ? "prose prose-sm max-w-none text-[12.5px] sm:text-[13px] text-[#c2bcb6] prose-p:my-1.5 prose-p:text-[12.5px] sm:prose-p:text-[13px] prose-p:leading-[1.58] prose-p:text-[#c2bcb6] prose-headings:text-[#c2bcb6] prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-[15px] prose-h1:mt-3.5 prose-h1:mb-1.5 prose-h2:text-[14px] prose-h2:mt-3 prose-h2:mb-1.5 prose-h3:text-[13px] prose-h3:mt-2.5 prose-h3:mb-1 prose-strong:text-[#e2ddd7] prose-strong:font-semibold prose-ul:my-1.5 prose-ul:list-disc prose-ul:pl-4 prose-ol:my-1.5 prose-ol:list-decimal prose-ol:pl-4 prose-li:my-0.5 prose-li:text-[12.5px] sm:prose-li:text-[13px] prose-li:leading-[1.55] prose-li:text-[#c2bcb6] prose-li:marker:text-[#c2bcb6]/55 [&_ul_ul]:my-1 [&_ul_ul]:list-[circle] [&_ul_ul]:pl-4 [&_ol_ul]:my-1 [&_ol_ul]:pl-4 prose-a:text-[#c2bcb6] prose-a:underline prose-blockquote:border-l-2 prose-blockquote:border-[#1e3c73] prose-blockquote:pl-3 prose-blockquote:text-[#c2bcb6]/75 prose-code:text-[#c2bcb6] prose-code:font-mono prose-code:text-[11.5px] prose-code:bg-[#222222] prose-code:border prose-code:border-[#c2bcb6]/20 prose-code:px-1 prose-code:py-0.5 prose-code:rounded-[2px] prose-code:before:content-none prose-code:after:content-none prose-hr:my-3 prose-hr:border-[#c2bcb6]/20"
+    : "prose prose-sm max-w-none text-[12.5px] sm:text-[13px] text-[#0f0f0f] prose-p:my-1.5 prose-p:text-[12.5px] sm:prose-p:text-[13px] prose-p:leading-[1.58] prose-p:text-[#0f0f0f] prose-headings:text-[#0f0f0f] prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-[15px] prose-h1:mt-3.5 prose-h1:mb-1.5 prose-h2:text-[14px] prose-h2:mt-3 prose-h2:mb-1.5 prose-h3:text-[13px] prose-h3:mt-2.5 prose-h3:mb-1 prose-strong:text-[#0f0f0f] prose-strong:font-semibold prose-ul:my-1.5 prose-ul:list-disc prose-ul:pl-4 prose-ol:my-1.5 prose-ol:list-decimal prose-ol:pl-4 prose-li:my-0.5 prose-li:text-[12.5px] sm:prose-li:text-[13px] prose-li:leading-[1.55] prose-li:text-[#0f0f0f] prose-li:marker:text-[#0f0f0f]/60 [&_ul_ul]:my-1 [&_ul_ul]:list-[circle] [&_ul_ul]:pl-4 [&_ol_ul]:my-1 [&_ol_ul]:pl-4 prose-a:text-[#1e3c73] prose-a:underline prose-blockquote:border-l-2 prose-blockquote:border-[#1e3c73] prose-blockquote:pl-3 prose-blockquote:text-[#0f0f0f]/80 prose-code:text-[#0f0f0f] prose-code:font-mono prose-code:text-[11.5px] prose-code:bg-[#c8c2bc] prose-code:border prose-code:border-[#0f0f0f]/20 prose-code:px-1 prose-code:py-0.5 prose-code:rounded-[2px] prose-code:before:content-none prose-code:after:content-none prose-hr:my-3 prose-hr:border-[#0f0f0f]/20";
+
+  const toolbarBtn = isDark
+    ? "text-[#c2bcb6]/55 hover:text-[#c2bcb6] hover:bg-[#191919] hover:border-[#c2bcb6]/20"
+    : "text-[#0f0f0f]/60 hover:text-[#0f0f0f] hover:bg-[#b5aea7] hover:border-[#0f0f0f]/25";
+
   return (
-    <div className="group mb-7 flex gap-3.5 animate-fade-in">
-      {/* Antigravity Geometric Megan Mark */}
+    <div className="group mb-4 sm:mb-5 flex gap-2.5 animate-fade-in">
       <div className="flex-shrink-0 mt-0.5">
-        <MeganMark size={26} />
+        <MeganMark size={20} variant="brutalist" isDark={isDark} />
       </div>
 
-      {/* Borderless natural prose response */}
+      {/* Borderless assistant prose */}
       <div className="flex-1 min-w-0 pt-0.5">
         <ReactMarkdown
-          className={PROSE_CLASSES}
+          className={proseStyle}
           remarkPlugins={[remarkGfm, remarkBreaks]}
           components={{
             pre({ children }) {
@@ -170,8 +178,14 @@ export function MessageBubble({
             },
             table({ children }) {
               return (
-                <div className="overflow-x-auto my-3">
-                  <table className="w-full text-xs border-collapse border border-ag-border rounded-lg overflow-hidden bg-ag-panel">
+                <div className={`overflow-x-auto my-3 rounded-[4px] border overflow-hidden ${
+                  isDark ? "border-[#c2bcb6]/20" : "border-[#0f0f0f]/25"
+                }`}>
+                  <table
+                    className={`w-full text-xs border-collapse ${
+                      isDark ? "bg-[#1c1c1c]" : "bg-[#dcd7d1]"
+                    }`}
+                  >
                     {children}
                   </table>
                 </div>
@@ -179,14 +193,26 @@ export function MessageBubble({
             },
             th({ children }) {
               return (
-                <th className="bg-ag-elevated border border-ag-border px-3 py-2 text-left text-ag-primary font-semibold">
+                <th
+                  className={`border px-3 py-2 text-left font-semibold ${
+                    isDark
+                      ? "bg-[#1a1a1a] border-[#c2bcb6]/20 text-[#c2bcb6]"
+                      : "bg-[#0f0f0f] border-[#0f0f0f]/25 text-[#c2bcb6]"
+                  }`}
+                >
                   {children}
                 </th>
               );
             },
             td({ children }) {
               return (
-                <td className="border border-ag-border px-3 py-2 text-ag-secondary">
+                <td
+                  className={`border px-3 py-2 ${
+                    isDark
+                      ? "border-[#c2bcb6]/15 text-[#c2bcb6]/85"
+                      : "border-[#0f0f0f]/20 text-[#0f0f0f]"
+                  }`}
+                >
                   {children}
                 </td>
               );
@@ -196,9 +222,9 @@ export function MessageBubble({
           {message.content}
         </ReactMarkdown>
 
-        {/* Subtle Hover Action Toolbar */}
-        <div className="flex items-center gap-1 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          <CopyButton text={message.content} />
+        {/* Hover Action Toolbar */}
+        <div className="flex items-center gap-0.5 mt-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <CopyButton text={message.content} isDark={isDark} />
 
           {onSpeak && (
             <button
@@ -209,57 +235,53 @@ export function MessageBubble({
                   onSpeak(message.content, message.id);
                 }
               }}
-              className={`p-1.5 rounded-md transition-colors ${
+              className={`p-1 rounded-[3px] border transition-colors ${
                 isSpeaking
-                  ? "text-ag-accent bg-ag-accent/15 ring-1 ring-ag-accent/30 animate-pulse"
-                  : "text-ag-muted hover:text-ag-primary hover:bg-ag-hover"
+                  ? "bg-[#1e3c73] text-[#c2bcb6] border-[#c2bcb6]/30 animate-pulse"
+                  : `border-transparent ${toolbarBtn}`
               }`}
               aria-label={isSpeaking ? "Stop reading" : "Read aloud"}
               title={isSpeaking ? "Stop reading" : "Read aloud"}
             >
-              {isSpeaking ? (
-                <VolumeX className="w-3.5 h-3.5 text-ag-accent" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5" />
-              )}
+              {isSpeaking ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
             </button>
           )}
 
           {onRegenerate && (
             <button
               onClick={onRegenerate}
-              className="p-1.5 rounded-md text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition-colors"
+              className={`p-1 rounded-[3px] border border-transparent ${toolbarBtn} transition-colors`}
               aria-label="Regenerate"
               title="Regenerate response"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3 h-3" />
             </button>
           )}
 
           <button
             onClick={() => setFeedback((prev) => (prev === "up" ? null : "up"))}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1 rounded-[3px] border transition-colors ${
               feedback === "up"
-                ? "text-emerald-400 bg-emerald-500/10"
-                : "text-ag-muted hover:text-ag-primary hover:bg-ag-hover"
+                ? "bg-[#1e3c73] text-[#c2bcb6] border-[#c2bcb6]/30"
+                : `border-transparent ${toolbarBtn}`
             }`}
             aria-label="Good response"
             title="Helpful response"
           >
-            <ThumbsUp className="w-3.5 h-3.5" />
+            <ThumbsUp className="w-3 h-3" />
           </button>
 
           <button
             onClick={() => setFeedback((prev) => (prev === "down" ? null : "down"))}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1 rounded-[3px] border transition-colors ${
               feedback === "down"
-                ? "text-red-400 bg-red-500/10"
-                : "text-ag-muted hover:text-ag-primary hover:bg-ag-hover"
+                ? "bg-red-500/20 text-red-400 border-red-500/40"
+                : `border-transparent ${toolbarBtn}`
             }`}
             aria-label="Bad response"
             title="Needs improvement"
           >
-            <ThumbsDown className="w-3.5 h-3.5" />
+            <ThumbsDown className="w-3 h-3" />
           </button>
         </div>
       </div>

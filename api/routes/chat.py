@@ -61,16 +61,15 @@ async def send_message(req: ChatMessageRequest, user: Optional[User] = Depends(g
         history = new_session(storage_dir=storage_dir)
         _sessions[history.session_id] = history
 
-    # Inject system prompt if empty session
-    if len(history) == 0:
-        lang = req.language or "en"
-        try:
-            history.add_system(load_system_prompt(lang))
-        except Exception:
-            history.add_system(
-                "Your name is Megan. You are Megan, an intelligent desktop AI assistant. "
-                "Never refer to yourself as Glyph Cluster, Glyph, or any other entity."
-            )
+    # Always refresh live system prompt (updates date/time and formatting rules on resumed sessions too)
+    lang = req.language or "en"
+    try:
+        history.add_system(load_system_prompt(lang))
+    except Exception:
+        history.add_system(
+            "Your name is Megan. You are Megan, an intelligent desktop AI assistant. "
+            "Never refer to yourself as Glyph Cluster, Glyph, or any other entity."
+        )
 
     # 1. Special Presentation Demo Trigger
     clean_msg = req.message.strip().lower().rstrip(".!?")
@@ -139,10 +138,14 @@ async def send_message(req: ChatMessageRequest, user: Optional[User] = Depends(g
                 response_text = _engine.generate(messages)
             except Exception as e:
                 logger.error(f"Engine generation error: {e}")
-                response_text = f"An error occurred while generating a response: {e}"
+                raise HTTPException(status_code=502, detail=str(e))
         else:
             from llm import engine as default_engine
-            response_text = default_engine.generate(messages)
+            try:
+                response_text = default_engine.generate(messages)
+            except Exception as e:
+                logger.error(f"Engine generation error: {e}")
+                raise HTTPException(status_code=502, detail=str(e))
 
     response_text = GatewayClient._sanitize_response(response_text)
     history.add("assistant", response_text)
@@ -178,15 +181,15 @@ async def stream_chat(req: ChatMessageRequest, user: Optional[User] = Depends(ge
         history = new_session(storage_dir=storage_dir)
         _sessions[history.session_id] = history
 
-    if len(history) == 0:
-        lang = req.language or "en"
-        try:
-            history.add_system(load_system_prompt(lang))
-        except Exception:
-            history.add_system(
-                "Your name is Megan. You are Megan, an intelligent desktop AI assistant. "
-                "Never refer to yourself as Glyph Cluster, Glyph, or any other entity."
-            )
+    # Always refresh live system prompt (updates date/time and formatting rules on resumed sessions too)
+    lang = req.language or "en"
+    try:
+        history.add_system(load_system_prompt(lang))
+    except Exception:
+        history.add_system(
+            "Your name is Megan. You are Megan, an intelligent desktop AI assistant. "
+            "Never refer to yourself as Glyph Cluster, Glyph, or any other entity."
+        )
 
     # 1. Special Presentation Demo Trigger
     clean_msg = req.message.strip().lower().rstrip(".!?")

@@ -108,12 +108,12 @@ async function createMainWindow() {
   const iconPath = path.join(__dirname, "../public/megan-logo.png");
 
   mainWindow = new BrowserWindow({
-    width: 1340,
-    height: 860,
-    minWidth: 960,
-    minHeight: 640,
+    width: 1200,
+    height: 780,
+    minWidth: 480,
+    minHeight: 460,
     title: "Megan AI - Intelligent Desktop Assistant",
-    backgroundColor: "#111317",
+    backgroundColor: "#0f0f0f",
     icon: iconPath,
     show: false,
     autoHideMenuBar: true,

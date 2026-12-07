@@ -31,6 +31,7 @@ interface Props {
   onNavigate?: (view: View) => void;
   autoSpeak?: boolean;
   onToggleAutoSpeak?: () => void;
+  isDark?: boolean;
 }
 
 interface SlashItem {
@@ -128,12 +129,13 @@ const MENTION_ITEMS = [
 export function InputBar({
   onSend,
   disabled,
-  placeholder = "Ask anything, or type / for commands...",
+  placeholder = "Ask Megan anything, or type / for commands...",
   isCentered = false,
   onOpenVoiceMode,
   onNavigate,
   autoSpeak = false,
   onToggleAutoSpeak,
+  isDark = true,
 }: Props) {
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
@@ -181,7 +183,7 @@ export function InputBar({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, [text]);
 
   useEffect(() => {
@@ -382,10 +384,19 @@ export function InputBar({
     }
   };
 
+  // Palette helpers (#0f0f0f, #c2bcb6, #1e3c73, elevated card inside brighter Main Screen layer)
+  const boxBg = isDark ? "bg-[#1c1c1c]" : "bg-[#dcd7d1]";
+  const innerBtnBg = isDark ? "bg-[#242424] hover:bg-[#2d2d2d]" : "bg-[#ccc6bf] hover:bg-[#c1bbb3]";
+  const borderCol = isDark ? "border-[#c2bcb6]/20" : "border-[#0f0f0f]/20";
+  const textMain = isDark ? "text-[#c2bcb6]" : "text-[#0f0f0f]";
+  const hoverTextMain = isDark ? "hover:text-[#c2bcb6]" : "hover:text-[#0f0f0f]";
+  const textMuted = isDark ? "text-[#c2bcb6]/65" : "text-[#0f0f0f]/70";
+  const placeholderCol = isDark ? "placeholder-[#c2bcb6]/40" : "placeholder-[#0f0f0f]/45";
+
   return (
-    <div className={`w-full flex flex-col items-center transition-all duration-300 ${isCentered ? "py-1" : "py-2"}`}>
+    <div className={`w-full flex flex-col items-center ${isCentered ? "py-0.5" : "py-1"}`}>
       <div
-        className={`relative w-full ${isCentered ? "max-w-xl" : "max-w-2xl"}`}
+        className={`relative w-full ${isCentered ? "max-w-[510px] lg:max-w-[560px]" : "max-w-[660px] lg:max-w-[700px]"}`}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
@@ -401,10 +412,12 @@ export function InputBar({
           className="hidden"
         />
 
-        {/* Slash Commands Menu */}
+        {/* Slash Commands Popover */}
         {activeMenu === "slash" && filteredSlash.length > 0 && (
-          <div className="absolute bottom-full mb-2 left-0 w-full max-w-md bg-ag-panel border border-ag-strong rounded-2xl shadow-ag-panel p-1.5 z-40 animate-fade-in">
-            <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-ag-muted">
+          <div
+            className={`absolute bottom-full mb-2 left-0 w-full max-w-md ${boxBg} border border-[#1e3c73] rounded-[4px] shadow-2xl p-1.5 z-40`}
+          >
+            <div className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider ${textMuted}`}>
               Commands
             </div>
             {filteredSlash.map((item, idx) => {
@@ -416,23 +429,25 @@ export function InputBar({
                   type="button"
                   onMouseEnter={() => setMenuIndex(idx)}
                   onClick={() => executeSlashItem(item)}
-                  className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-left transition-colors ${
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[3px] text-left transition-colors ${
                     selected
-                      ? "bg-ag-accent/15 text-ag-primary border border-ag-accent/30"
-                      : "text-ag-secondary hover:bg-ag-elevated border border-transparent"
+                      ? "bg-[#1e3c73] text-[#c2bcb6]"
+                      : `${textMain} ${isDark ? "hover:bg-[#1c1c1c]" : "hover:bg-[#aca59e]"}`
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-6 h-6 rounded-lg bg-ag-elevated border border-ag-border flex items-center justify-center text-ag-accent flex-shrink-0">
-                      <Icon className="w-3.5 h-3.5" />
+                  <div
+                    className={`w-6 h-6 rounded-[3px] border ${borderCol} flex items-center justify-center flex-shrink-0 ${
+                      selected ? "bg-[#0f0f0f] text-[#c2bcb6]" : innerBtnBg
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium flex items-center gap-2">
+                      <span className="font-mono font-semibold">{item.cmd}</span>
+                      <span>{item.label}</span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-ag-primary flex items-center gap-2">
-                        <span className="font-mono text-ag-accent">{item.cmd}</span>
-                        <span>{item.label}</span>
-                      </div>
-                      <div className="text-[11px] text-ag-muted truncate">{item.description}</div>
-                    </div>
+                    <div className="text-[11px] opacity-70 truncate">{item.description}</div>
                   </div>
                 </button>
               );
@@ -440,10 +455,12 @@ export function InputBar({
           </div>
         )}
 
-        {/* Mention Context Menu */}
+        {/* Mention Context Popover */}
         {activeMenu === "mention" && filteredMentions.length > 0 && (
-          <div className="absolute bottom-full mb-2 left-0 w-full max-w-md bg-ag-panel border border-ag-strong rounded-2xl shadow-ag-panel p-1.5 z-40 animate-fade-in">
-            <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-ag-muted">
+          <div
+            className={`absolute bottom-full mb-2 left-0 w-full max-w-md ${boxBg} border border-[#1e3c73] rounded-[4px] shadow-2xl p-1.5 z-40`}
+          >
+            <div className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider ${textMuted}`}>
               Attach Context
             </div>
             {filteredMentions.map((item, idx) => {
@@ -455,21 +472,25 @@ export function InputBar({
                   type="button"
                   onMouseEnter={() => setMenuIndex(idx)}
                   onClick={() => applyMentionItem(item)}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-colors ${
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[3px] text-left transition-colors ${
                     selected
-                      ? "bg-ag-accent/15 text-ag-primary border border-ag-accent/30"
-                      : "text-ag-secondary hover:bg-ag-elevated border border-transparent"
+                      ? "bg-[#1e3c73] text-[#c2bcb6]"
+                      : `${textMain} ${isDark ? "hover:bg-[#1c1c1c]" : "hover:bg-[#aca59e]"}`
                   }`}
                 >
-                  <div className="w-6 h-6 rounded-lg bg-ag-elevated border border-ag-border flex items-center justify-center text-ag-indigo flex-shrink-0">
+                  <div
+                    className={`w-6 h-6 rounded-[3px] border ${borderCol} flex items-center justify-center flex-shrink-0 ${
+                      selected ? "bg-[#0f0f0f] text-[#c2bcb6]" : innerBtnBg
+                    }`}
+                  >
                     <Icon className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-ag-primary flex items-center gap-2">
-                      <span className="font-mono text-ag-indigo">{item.tag}</span>
+                    <div className="text-xs font-medium flex items-center gap-2">
+                      <span className="font-mono font-semibold">{item.tag}</span>
                       <span>{item.label}</span>
                     </div>
-                    <div className="text-[11px] text-ag-muted truncate">{item.description}</div>
+                    <div className="text-[11px] opacity-70 truncate">{item.description}</div>
                   </div>
                 </button>
               );
@@ -479,24 +500,28 @@ export function InputBar({
 
         {/* Attachment Preview Card */}
         {attachment && (
-          <div className="mb-2 p-2 bg-ag-panel border border-ag-border rounded-xl flex items-center justify-between gap-3 shadow-sm animate-fade-in">
+          <div
+            className={`mb-2 p-2 ${boxBg} border ${borderCol} rounded-[4px] flex items-center justify-between gap-3`}
+          >
             <div className="flex items-center gap-2.5 min-w-0">
               {attachment.type === "image" ? (
                 <img
                   src={attachment.preview}
                   alt="Attachment preview"
-                  className="w-10 h-10 rounded-lg object-cover border border-ag-border"
+                  className={`w-10 h-10 rounded-[3px] object-cover border ${borderCol}`}
                 />
               ) : (
-                <div className="w-10 h-10 rounded-lg bg-ag-elevated flex items-center justify-center border border-ag-border text-ag-accent">
+                <div
+                  className={`w-10 h-10 rounded-[3px] ${innerBtnBg} flex items-center justify-center border ${borderCol} ${textMain}`}
+                >
                   <Film className="w-5 h-5" />
                 </div>
               )}
               <div className="min-w-0">
-                <div className="text-xs font-medium text-ag-primary truncate">
+                <div className={`text-xs font-medium ${textMain} truncate`}>
                   {attachment.file.name}
                 </div>
-                <div className="text-[10px] font-mono text-ag-muted">
+                <div className={`text-[10px] font-mono ${textMuted}`}>
                   {(attachment.file.size / (1024 * 1024)).toFixed(2)} MB · {attachment.type.toUpperCase()}
                 </div>
               </div>
@@ -505,7 +530,7 @@ export function InputBar({
             <button
               onClick={() => setAttachment(null)}
               type="button"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition-colors"
+              className={`w-6 h-6 rounded-[3px] flex items-center justify-center ${textMuted} ${hoverTextMain} ${innerBtnBg} transition-colors`}
               title="Remove attachment"
             >
               <X className="w-3.5 h-3.5" />
@@ -513,12 +538,12 @@ export function InputBar({
           </div>
         )}
 
-        {/* Antigravity Smart Rectangular Composer */}
+        {/* Composer Container */}
         <div
-          className={`flex flex-col bg-ag-panel border rounded-2xl px-3.5 pt-2.5 pb-2 shadow-ag-elevated transition-all duration-200 ${
+          className={`flex flex-col ${boxBg} border rounded-[4px] px-2.5 sm:px-3 pt-2 pb-1.5 transition-colors ${
             isDragging
-              ? "border-ag-accent ring-2 ring-ag-accent/30 bg-ag-elevated"
-              : "border-ag-border focus-within:border-ag-accent/65 focus-within:shadow-ag-glow"
+              ? "border-[#1e3c73] ring-1 ring-[#1e3c73]"
+              : `${borderCol} focus-within:border-[#1e3c73]`
           }`}
         >
           <textarea
@@ -536,19 +561,21 @@ export function InputBar({
             }
             disabled={disabled}
             rows={1}
-            className="w-full bg-transparent text-ag-primary placeholder-ag-muted text-xs md:text-sm leading-relaxed resize-none focus:outline-none disabled:opacity-50 max-h-[160px] mb-1.5"
+            className={`w-full bg-transparent ${textMain} ${placeholderCol} text-[12.5px] sm:text-[13px] leading-[1.45] resize-none focus:outline-none disabled:opacity-50 min-h-[22px] max-h-[120px] mb-1.5`}
           />
 
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-ag-border/50">
-            <div className="flex items-center gap-1">
+          {/* Bottom Control Strip */}
+          <div className={`flex items-center justify-between gap-1.5 pt-1.5 border-t ${borderCol}`}>
+            {/* Left Tool Buttons */}
+            <div className="flex items-center gap-1 flex-wrap">
               <button
                 onClick={() => fileInputRef.current?.click()}
                 type="button"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-ag-secondary hover:text-ag-primary hover:bg-ag-hover transition-colors"
+                className={`w-6 h-6 rounded-[3px] flex items-center justify-center ${innerBtnBg} border ${borderCol} ${textMain} transition-colors`}
                 title="Attach image or video (or paste Ctrl+V)"
                 aria-label="Attach media"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-3 h-3" />
               </button>
 
               <button
@@ -557,11 +584,11 @@ export function InputBar({
                   textareaRef.current?.focus();
                 }}
                 type="button"
-                className="h-7 px-2 rounded-lg flex items-center gap-1 text-[11px] font-mono text-ag-muted hover:text-ag-accent hover:bg-ag-hover transition-colors"
+                className={`h-6 px-2 rounded-[3px] flex items-center gap-1 text-[10.5px] font-medium ${innerBtnBg} border ${borderCol} ${textMain} transition-colors`}
                 title="Commands menu (/)"
               >
-                <Slash className="w-3 h-3" />
-                <span className="hidden sm:inline">cmd</span>
+                <Slash className="w-2.5 h-2.5" />
+                <span>Commands</span>
               </button>
 
               <button
@@ -570,72 +597,73 @@ export function InputBar({
                   textareaRef.current?.focus();
                 }}
                 type="button"
-                className="h-7 px-2 rounded-lg flex items-center gap-1 text-[11px] font-mono text-ag-muted hover:text-ag-indigo hover:bg-ag-hover transition-colors"
+                className={`h-6 px-2 rounded-[3px] flex items-center gap-1 text-[10.5px] font-medium ${innerBtnBg} border ${borderCol} ${textMain} transition-colors`}
                 title="Mention context (@)"
               >
-                <AtSign className="w-3 h-3" />
-                <span className="hidden sm:inline">ctx</span>
+                <AtSign className="w-2.5 h-2.5" />
+                <span>Context</span>
               </button>
 
               {onToggleAutoSpeak && (
                 <button
                   onClick={onToggleAutoSpeak}
                   type="button"
-                  className={`h-7 px-2 rounded-lg flex items-center gap-1 text-[11px] font-medium transition-colors border ${
+                  className={`h-6 px-2 rounded-[3px] flex items-center gap-1 text-[10.5px] font-medium border transition-colors ${
                     autoSpeak
-                      ? "bg-ag-accent/15 text-ag-accent border-ag-accent/30"
-                      : "text-ag-muted hover:text-ag-primary hover:bg-ag-hover border-transparent"
+                      ? "bg-[#1e3c73] text-[#c2bcb6] border-[#c2bcb6]/30"
+                      : `${innerBtnBg} ${borderCol} ${textMain}`
                   }`}
                   title={autoSpeak ? "Auto-speak replies: ON" : "Auto-speak replies: OFF"}
                 >
-                  {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                  <span className="hidden sm:inline">Speak</span>
+                  {autoSpeak ? <Volume2 className="w-2.5 h-2.5" /> : <VolumeX className="w-2.5 h-2.5" />}
+                  <span>Speak</span>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            {/* Right Actions */}
+            <div className="flex items-center gap-1 flex-shrink-0">
               {onOpenVoiceMode && (
                 <button
                   onClick={onOpenVoiceMode}
                   type="button"
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-ag-secondary hover:text-ag-accent hover:bg-ag-hover transition-colors"
+                  className={`w-6 h-6 rounded-[3px] flex items-center justify-center ${innerBtnBg} border ${borderCol} ${textMain} hover:border-[#1e3c73] transition-colors`}
                   title="Open Voice Live Mode"
                   aria-label="Open Voice Live Mode"
                 >
-                  <Headphones className="w-3.5 h-3.5" />
+                  <Headphones className="w-3 h-3" />
                 </button>
               )}
 
               <button
                 onClick={toggleListening}
                 type="button"
-                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                className={`w-6 h-6 rounded-[3px] flex items-center justify-center border transition-colors ${
                   isListening
-                    ? "text-ag-accent bg-ag-accent/15 ring-1 ring-ag-accent/50 animate-pulse"
-                    : "text-ag-secondary hover:text-ag-primary hover:bg-ag-hover"
+                    ? "bg-[#1e3c73] text-[#c2bcb6] border-[#c2bcb6]/40 animate-pulse"
+                    : `${innerBtnBg} ${borderCol} ${textMain} hover:border-[#1e3c73]`
                 }`}
                 title={isListening ? "Stop dictation" : "Dictate message"}
                 aria-label="Voice dictation"
               >
-                {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                {isListening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
               </button>
 
               <button
                 onClick={handleSend}
                 disabled={disabled || (!text.trim() && !attachment)}
-                className="w-7 h-7 rounded-lg flex items-center justify-center bg-ag-accent hover:bg-ag-accent-hover text-white transition-all disabled:opacity-25 disabled:cursor-not-allowed shadow-ag-glow-sm"
+                className="w-6 h-6 rounded-[3px] flex items-center justify-center bg-[#1e3c73] hover:bg-[#274c90] border border-[#c2bcb6]/25 text-[#c2bcb6] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                 aria-label="Send message"
                 title="Send (Enter)"
               >
-                <ArrowUp className="w-3.5 h-3.5 stroke-[2.5]" />
+                <ArrowUp className="w-3 h-3 stroke-[2.25]" />
               </button>
             </div>
           </div>
         </div>
 
         {!isCentered && (
-          <p className="text-center text-[10px] text-ag-muted mt-1.5">
+          <p className={`text-center text-[9.5px] font-mono ${textMuted} mt-1`}>
             Megan can make mistakes. Verify important code and system actions.
           </p>
         )}

@@ -3,7 +3,10 @@ import { X, PanelLeftOpen, PanelRightOpen, PanelRightClose } from "lucide-react"
 import { useChat, type Attachment } from "./hooks/useChat";
 import { useSpeech } from "./hooks/useSpeech";
 import { useTheme } from "./hooks/useTheme";
+import { useZoom } from "./hooks/useZoom";
+import { useSessions } from "./hooks/useSessions";
 import { Sidebar } from "./components/Layout/Sidebar";
+import { ZoomControl } from "./components/Layout/ZoomControl";
 import { WorkspaceInspector } from "./components/Layout/WorkspaceInspector";
 import { CommandPalette } from "./components/Layout/CommandPalette";
 import { ChatArea } from "./components/Chat/ChatArea";
@@ -30,7 +33,17 @@ export default function App() {
   const { messages, loading, error, sessionId, sendMessage, regenerateLast, clearChat, loadSession } =
     useChat();
   const speech = useSpeech();
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark, toggleTheme, setTheme } = useTheme();
+  const {
+    zoom,
+    zoomPercent,
+    canZoomIn,
+    canZoomOut,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    useCssZoom,
+  } = useZoom();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -49,6 +62,11 @@ export default function App() {
       }
     }
   );
+  const { sessions, loading: sessionsLoading, deleteSession } = useSessions([
+    sessionId,
+    currentUser,
+    messages.length,
+  ]);
 
   // Send message in normal chat mode, respecting autoSpeak setting
   const handleChatSend = useCallback(
@@ -96,6 +114,18 @@ export default function App() {
     [loadSession]
   );
 
+  const handleDeleteSession = useCallback(
+    async (sid: string): Promise<boolean> => {
+      const ok = await deleteSession(sid);
+      if (ok && sid === sessionId) {
+        speech.stop();
+        clearChat();
+      }
+      return ok;
+    },
+    [deleteSession, sessionId, speech, clearChat]
+  );
+
   const handleNavigate = useCallback((view: View) => {
     setCurrentView(view);
     setMobileMenuOpen(false);
@@ -134,8 +164,38 @@ export default function App() {
     };
   }, [mobileMenuOpen]);
 
+  const zoomControl = (
+    <ZoomControl
+      zoom={zoom}
+      zoomPercent={zoomPercent}
+      canZoomIn={canZoomIn}
+      canZoomOut={canZoomOut}
+      onZoomIn={zoomIn}
+      onZoomOut={zoomOut}
+      onResetZoom={resetZoom}
+      isDark={isDark}
+    />
+  );
+
+  const rootBg =
+    currentView === "chat"
+      ? isDark
+        ? "bg-[#0f0f0f] text-[#c2bcb6]"
+        : "bg-[#c2bcb6] text-[#0f0f0f]"
+      : "bg-ag-canvas text-ag-primary";
+
+  const cssZoomStyle =
+    useCssZoom && zoom !== 1
+      ? ({
+          zoom,
+          width: `${100 / zoom}%`,
+          height: `${100 / zoom}%`,
+        } as React.CSSProperties)
+      : undefined;
+
   return (
-    <div className="flex h-screen overflow-hidden bg-ag-canvas text-ag-primary">
+    <div className={`w-screen h-screen overflow-hidden ${rootBg}`}>
+      <div style={cssZoomStyle} className={`flex w-full h-full overflow-hidden ${rootBg}`}>
       {/* Desktop Sidebar */}
       <div className="hidden md:block">
         <Sidebar
@@ -152,7 +212,10 @@ export default function App() {
           onOpenVoiceMode={() => setVoiceModalOpen(true)}
           onOpenPalette={() => setPaletteOpen(true)}
           isDark={isDark}
-          onToggleTheme={toggleTheme}
+          onSetTheme={setTheme}
+          sessions={sessions}
+          sessionsLoading={sessionsLoading}
+          onDeleteSession={handleDeleteSession}
         />
       </div>
 
@@ -163,11 +226,21 @@ export default function App() {
             className="fixed inset-0 bg-black/65 backdrop-blur-sm z-40 md:hidden animate-fade-in"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="fixed inset-y-0 left-0 w-[260px] bg-ag-sidebar z-50 md:hidden shadow-2xl border-r border-ag-border">
+          <div
+            className={`fixed inset-y-0 left-0 w-[220px] z-50 md:hidden shadow-2xl border-r ${
+              isDark
+                ? "bg-[#0f0f0f] border-[#c2bcb6]/15"
+                : "bg-[#c2bcb6] border-[#0f0f0f]/15"
+            }`}
+          >
             <div className="absolute top-3 right-3 z-10">
               <button
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-ag-muted hover:text-ag-primary hover:bg-ag-hover transition-colors"
+                className={`w-8 h-8 rounded-[3px] flex items-center justify-center transition-colors ${
+                  isDark
+                    ? "text-[#c2bcb6]/70 hover:text-[#c2bcb6] hover:bg-[#1a1a1a]"
+                    : "text-[#0f0f0f]/70 hover:text-[#0f0f0f] hover:bg-[#0f0f0f]/10"
+                }`}
                 aria-label="Close menu"
               >
                 <X className="w-4 h-4" />
@@ -193,46 +266,70 @@ export default function App() {
                 setPaletteOpen(true);
               }}
               isDark={isDark}
-              onToggleTheme={toggleTheme}
+              onSetTheme={setTheme}
+              sessions={sessions}
+              sessionsLoading={sessionsLoading}
+              onDeleteSession={handleDeleteSession}
             />
           </div>
         </>
       )}
 
-      {/* Main Canvas Area (No top header bar line) */}
-      <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden bg-ag-canvas">
-        {/* Minimal Floating Corner Controls */}
-        <div className="md:hidden absolute top-3 left-3 z-20">
-          <button
-            onClick={() => setMobileMenuOpen(true)}
-            className="w-8 h-8 rounded-xl bg-ag-panel border border-ag-border flex items-center justify-center text-ag-secondary hover:text-ag-primary shadow-sm transition-colors"
-            aria-label="Open menu"
-          >
-            <PanelLeftOpen className="w-4 h-4" />
-          </button>
-        </div>
+      {/* Main Canvas Area */}
+      <div
+        className={`relative flex flex-col flex-1 min-w-0 overflow-hidden ${
+          currentView === "chat"
+            ? `p-1.5 md:pl-0 ${isDark ? "bg-[#0f0f0f]" : "bg-[#c2bcb6]"}`
+            : "bg-ag-canvas"
+        }`}
+      >
+        {/* Minimal Floating Corner Controls (non-chat views only) */}
+        {currentView !== "chat" && (
+          <>
+            <div className="md:hidden absolute top-3 left-3 z-20">
+              <button
+                onClick={() => setMobileMenuOpen(true)}
+                className="w-8 h-8 rounded-xl bg-ag-panel border border-ag-border flex items-center justify-center text-ag-secondary hover:text-ag-primary shadow-sm transition-colors"
+                aria-label="Open menu"
+              >
+                <PanelLeftOpen className="w-4 h-4" />
+              </button>
+            </div>
 
-        <div className="hidden lg:flex items-center gap-1.5 absolute top-3 right-4 z-20">
-          <button
-            onClick={() => setInspectorOpen((v) => !v)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium transition-all shadow-sm ${
-              inspectorOpen
-                ? "bg-ag-accent/15 border-ag-accent/35 text-ag-accent"
-                : "bg-ag-panel/90 border-ag-border text-ag-secondary hover:text-ag-primary hover:border-ag-strong"
-            }`}
-            title="Toggle Workspace Inspector (Ctrl+.)"
-          >
-            {inspectorOpen ? (
-              <PanelRightClose className="w-3.5 h-3.5" />
-            ) : (
-              <PanelRightOpen className="w-3.5 h-3.5" />
-            )}
-            <span>Inspector</span>
-          </button>
-        </div>
+            <div className="flex items-center gap-1.5 absolute top-3 right-4 z-20">
+              {zoomControl}
+              <button
+                onClick={() => setInspectorOpen((v) => !v)}
+                className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium transition-all shadow-sm ${
+                  inspectorOpen
+                    ? "bg-ag-accent/15 border-ag-accent/35 text-ag-accent"
+                    : "bg-ag-panel/90 border-ag-border text-ag-secondary hover:text-ag-primary hover:border-ag-strong"
+                }`}
+                title="Toggle Workspace Inspector (Ctrl+.)"
+              >
+                {inspectorOpen ? (
+                  <PanelRightClose className="w-3.5 h-3.5" />
+                ) : (
+                  <PanelRightOpen className="w-3.5 h-3.5" />
+                )}
+                <span>Inspector</span>
+              </button>
+            </div>
+          </>
+        )}
 
-        {/* Chat View */}
-        <div className={currentView === "chat" ? "flex flex-col flex-1 min-h-0 overflow-hidden" : "hidden"}>
+        {/* Chat View Inset Layered Sheet */}
+        <div
+          className={
+            currentView === "chat"
+              ? `flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
+                  isDark
+                    ? "bg-[#171717] border-[#c2bcb6]/18"
+                    : "bg-[#d4cfc9] border-[#0f0f0f]/20"
+                }`
+              : "hidden"
+          }
+        >
           <ChatArea
             messages={messages}
             loading={loading}
@@ -248,6 +345,13 @@ export default function App() {
             onStopSpeech={speech.stop}
             autoSpeak={speech.autoSpeak}
             onToggleAutoSpeak={() => speech.setAutoSpeak(!speech.autoSpeak)}
+            sessions={sessions}
+            onSelectSession={handleSelectSession}
+            inspectorOpen={inspectorOpen}
+            onToggleInspector={() => setInspectorOpen((v) => !v)}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            isDark={isDark}
+            zoomControl={zoomControl}
           />
         </div>
 
@@ -292,6 +396,7 @@ export default function App() {
           handleNewChat();
         }}
       />
+      </div>
     </div>
   );
 }

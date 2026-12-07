@@ -89,7 +89,7 @@ class ConfigManager:
     # LLM settings
     @property
     def model_name(self) -> str:
-        return str(self.get("llm.model_name", "kilo-auto/free"))
+        return str(self.get("llm.model_name", "gemini-3.5-flash-lite"))
 
     @property
     def default_model(self) -> str:
@@ -97,7 +97,7 @@ class ConfigManager:
 
     @property
     def alternate_model_name(self) -> str:
-        return str(self.get("llm.alternate_model", "nvidia/nemotron-3.5-lightning:free"))
+        return str(self.get("llm.alternate_model", "gemini-3.6-flash"))
 
     @property
     def device(self) -> str:
@@ -109,7 +109,7 @@ class ConfigManager:
 
     @property
     def max_new_tokens(self) -> int:
-        return int(self.get("llm.max_new_tokens", 1024))
+        return int(self.get("llm.max_new_tokens", 2048))
 
     @property
     def temperature(self) -> float:
@@ -117,7 +117,7 @@ class ConfigManager:
 
     @property
     def max_context_tokens(self) -> int:
-        return int(self.get("llm.max_context_tokens", 4096))
+        return int(self.get("llm.max_context_tokens", 8192))
 
     # Automation settings
     @property
