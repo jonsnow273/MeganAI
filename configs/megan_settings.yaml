@@ -7,12 +7,13 @@ assistant:
   wake_phrase: "hey megan"
   default_language: "en"
 
-# LLM Gateway Core
+# LLM Core
 llm:
-  model_name: "kilo-auto/free"
-  vision_model: "nvidia/nemotron-3.5-super-vl:free"
-  alternate_model: "nvidia/nemotron-3.5-lightning:free"
-  max_new_tokens: 1024
+  model_name: "gemini-3.5-flash-lite"
+  vision_model: "gemini-3.5-flash-lite"
+  alternate_model: "gemini-3.6-flash"
+  max_new_tokens: 2048
+  max_context_tokens: 8192
   temperature: 0.7
   top_p: 0.9
 

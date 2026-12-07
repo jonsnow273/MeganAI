@@ -26,7 +26,7 @@ class GatewayInferenceEngine:
         do_sample: Optional[bool] = None,
     ) -> str:
         """Generate response for multi-turn conversation."""
-        tokens = max_new_tokens or 1024
+        tokens = max_new_tokens or config.max_new_tokens
         temp = temperature if temperature is not None else 0.7
         return self.client.chat(messages=messages, max_tokens=tokens, temperature=temp)
 
@@ -37,7 +37,7 @@ class GatewayInferenceEngine:
         temperature: Optional[float] = None,
     ) -> Generator[str, None, None]:
         """Stream response tokens from the gateway as they arrive."""
-        tokens = max_new_tokens or 1024
+        tokens = max_new_tokens or config.max_new_tokens
         temp = temperature if temperature is not None else 0.7
         yield from self.client.chat_stream(
             messages=messages,
@@ -59,7 +59,7 @@ class MockLoader:
     def __init__(self):
         self.model = None
         self.tokenizer_wrapper = None
-        self.model_name = "kilo-gateway"
+        self.model_name = config.model_name
         self._is_loaded = True
 
     def load(self, *args, **kwargs):

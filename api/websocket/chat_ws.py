@@ -119,8 +119,8 @@ async def chat_websocket(ws: WebSocket):
             else:
                 history = new_session()
 
-            if len(history) == 0:
-                history.add_system(load_system_prompt(language))
+            # Always refresh live system prompt with current date/time and formatting guidance
+            history.add_system(load_system_prompt(language))
 
             history.add("user", message)
 
