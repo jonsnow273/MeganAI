@@ -24,15 +24,15 @@ router = APIRouter(prefix="/api/voice", tags=["Voice"])
 _voice_pipeline = None
 
 # Single locked female neural voice
-DEFAULT_VOICE = "en-US-JennyNeural"
+DEFAULT_VOICE = "en-US-AvaMultilingualNeural"
 
 AVAILABLE_VOICES = [
     {
         "id": DEFAULT_VOICE,
-        "name": "Jenny (Neural Female)",
+        "name": "Ava (Neural Female)",
         "gender": "Female",
         "locale": "en-US",
-        "description": "Natural, crystal-clear conversational female voice",
+        "description": "Warm, expressive conversational female voice",
     }
 ]
 
