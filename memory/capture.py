@@ -4,8 +4,7 @@ Performs fast screen capture, pixel difference evaluation (skips static screens)
 image downscaling, and high-efficiency JPEG compression.
 """
 
-import io
-import time
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Tuple, Dict, Any
@@ -31,26 +30,35 @@ class ScreenCaptureEngine:
 
     def _check_mss(self) -> bool:
         try:
-            import mss
+            import mss  # noqa: F401
             return True
         except ImportError:
             return False
 
     def grab_raw_screen(self) -> Optional[Image.Image]:
         """Capture the primary display into a PIL Image."""
-        try:
-            if self._has_mss:
+        if self._has_mss:
+            try:
                 import mss
                 with mss.mss() as sct:
-                    # Monitor 1 is the primary display
                     mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
                     sct_img = sct.grab(mon)
-                    img = Image.frombytes("RGB", sct_img.size, sct_img.bgra, "raw", "BGRX")
+                    return Image.frombytes("RGB", sct_img.size, sct_img.bgra, "raw", "BGRX")
+            except Exception as e:
+                logger.warning(f"mss screen grab failed, trying Win32 GDI: {e}")
+
+        if sys.platform == "win32":
+            try:
+                from core.copilot_service import ScreenCaptureUtil
+                img = ScreenCaptureUtil.capture_primary_screen()
+                if img is not None:
                     return img
-            else:
-                from PIL import ImageGrab
-                img = ImageGrab.grab()
-                return img.convert("RGB")
+            except Exception as e:
+                logger.warning(f"Win32 GDI screen grab failed, trying ImageGrab: {e}")
+
+        try:
+            from PIL import ImageGrab
+            return ImageGrab.grab().convert("RGB")
         except Exception as e:
             logger.error(f"Screen grab failed: {e}")
             return None
@@ -60,19 +68,16 @@ class ScreenCaptureEngine:
         Compare current frame against previous frame using downsampled grayscale thumbnails.
         Returns a percentage difference (0.0 to 100.0).
         """
-        # Downsample to 64x64 grayscale for ultra-fast difference check (<1ms)
         thumb = current_img.resize((64, 64), Image.Resampling.BILINEAR).convert("L")
 
         if self.last_thumbnail is None:
             self.last_thumbnail = thumb
-            return 100.0  # First capture always counts as new
+            return 100.0
 
         diff = ImageChops.difference(self.last_thumbnail, thumb)
         stat = ImageStat.Stat(diff)
-        # stat.mean[0] is in range 0 - 255
         diff_pct = (stat.mean[0] / 255.0) * 100.0
 
-        # Update cached thumbnail only when change is acknowledged
         if diff_pct >= self.diff_threshold:
             self.last_thumbnail = thumb
 
@@ -92,7 +97,7 @@ class ScreenCaptureEngine:
         force: bool = False,
     ) -> Tuple[Optional[Path], float, Dict[str, Any]]:
         """
-        Captures the screen and saves it ONLY if significant pixel change is detected.
+        Captures the screen and saves it ONLY if significant pixel change is detected (unless forced).
         Returns: (saved_path, diff_pct, metadata_dict)
         """
         img = self.grab_raw_screen()
@@ -101,11 +106,9 @@ class ScreenCaptureEngine:
 
         diff_pct = self.calculate_diff_percent(img)
 
-        # Skip if below threshold and not forced
         if not force and diff_pct < self.diff_threshold:
             return (None, diff_pct, {"skipped": True, "reason": "Change below threshold"})
 
-        # Optimize and save
         optimized = self.optimize_image(img)
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -113,7 +116,6 @@ class ScreenCaptureEngine:
         filename = f"screen_{timestamp_str}.jpg"
         save_path = output_dir / filename
 
-        # Avoid filename collisions in rapid captures
         counter = 1
         while save_path.exists():
             save_path = output_dir / f"screen_{timestamp_str}_{counter}.jpg"

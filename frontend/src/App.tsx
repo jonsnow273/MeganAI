@@ -11,6 +11,12 @@ import { WorkspaceInspector } from "./components/Layout/WorkspaceInspector";
 import { CommandPalette } from "./components/Layout/CommandPalette";
 import { ChatArea } from "./components/Chat/ChatArea";
 import { VoiceModeModal } from "./components/Voice/VoiceModeModal";
+import {
+  FloatingCopilotOrb,
+  clampOrbPosition,
+  type CopilotInspectionPreview,
+  type CopilotOrbPosition,
+} from "./components/Copilot/FloatingCopilotOrb";
 import { ScreenCopilotView } from "./components/Features/ScreenCopilotView";
 import { TimeMachineView } from "./components/Features/TimeMachineView";
 import { StandupView } from "./components/Features/StandupView";
@@ -52,6 +58,27 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [copilotOrbEnabled, setCopilotOrbEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("megan_copilot_orb_enabled") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [copilotOrbPos, setCopilotOrbPos] = useState<CopilotOrbPosition>(() => {
+    const fallback = {
+      x: typeof window !== "undefined" ? window.innerWidth - 76 : 1120,
+      y: typeof window !== "undefined" ? window.innerHeight - 96 : 680,
+    };
+    try {
+      const saved = localStorage.getItem("megan_copilot_orb_pos");
+      return saved ? clampOrbPosition(JSON.parse(saved)) : clampOrbPosition(fallback);
+    } catch {
+      return clampOrbPosition(fallback);
+    }
+  });
+  const [lastCopilotPreview, setLastCopilotPreview] =
+    useState<CopilotInspectionPreview | null>(null);
   const [currentUser, setCurrentUser] = useState<{ username: string; display_name?: string } | null>(
     () => {
       try {
@@ -177,12 +204,65 @@ export default function App() {
     />
   );
 
-  const rootBg =
-    currentView === "chat"
-      ? isDark
-        ? "bg-[#0f0f0f] text-[#c2bcb6]"
-        : "bg-[#c2bcb6] text-[#0f0f0f]"
-      : "bg-ag-canvas text-ag-primary";
+  const handleToggleCopilotOrb = useCallback(() => {
+    setCopilotOrbEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("megan_copilot_orb_enabled", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleChangeOrbPosition = useCallback((pos: CopilotOrbPosition) => {
+    setCopilotOrbPos(pos);
+    try {
+      localStorage.setItem("megan_copilot_orb_pos", JSON.stringify(pos));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleResetOrbPosition = useCallback(() => {
+    if (window.electronAPI?.resetCopilotOrbPosition) {
+      window.electronAPI.resetCopilotOrbPosition();
+    }
+    const next = clampOrbPosition({
+      x: typeof window !== "undefined" ? window.innerWidth - 76 : 1120,
+      y: typeof window !== "undefined" ? window.innerHeight - 96 : 680,
+    });
+    handleChangeOrbPosition(next);
+  }, [handleChangeOrbPosition]);
+
+  const hasNativeOrbOverlay = Boolean(window.electronAPI?.setCopilotOrbEnabled);
+
+  // Sync Electron desktop floating orb window when new preload IPC is active
+  useEffect(() => {
+    window.electronAPI?.setCopilotOrbEnabled?.(copilotOrbEnabled, isDark);
+  }, [copilotOrbEnabled]);
+
+  useEffect(() => {
+    window.electronAPI?.setCopilotOrbTheme?.(isDark);
+  }, [isDark]);
+
+  useEffect(() => {
+    const unsub = window.electronAPI?.onCopilotOrbPreview?.((preview) => {
+      setLastCopilotPreview(preview);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, []);
+
+  const useInsetShell =
+    currentView === "chat" || currentView === "copilot" || currentView === "timemachine";
+  const rootBg = useInsetShell
+    ? isDark
+      ? "bg-[#0f0f0f] text-[#c2bcb6]"
+      : "bg-[#c2bcb6] text-[#0f0f0f]"
+    : "bg-ag-canvas text-ag-primary";
 
   const cssZoomStyle =
     useCssZoom && zoom !== 1
@@ -278,13 +358,13 @@ export default function App() {
       {/* Main Canvas Area */}
       <div
         className={`relative flex flex-col flex-1 min-w-0 overflow-hidden ${
-          currentView === "chat"
+          useInsetShell
             ? `p-1.5 md:pl-0 ${isDark ? "bg-[#0f0f0f]" : "bg-[#c2bcb6]"}`
             : "bg-ag-canvas"
         }`}
       >
-        {/* Minimal Floating Corner Controls (non-chat views only) */}
-        {currentView !== "chat" && (
+        {/* Minimal Floating Corner Controls (non-inset views only) */}
+        {!useInsetShell && (
           <>
             <div className="md:hidden absolute top-3 left-3 z-20">
               <button
@@ -355,8 +435,44 @@ export default function App() {
           />
         </div>
 
-        {currentView === "copilot" && <ScreenCopilotView />}
-        {currentView === "timemachine" && <TimeMachineView />}
+        {currentView === "copilot" && (
+          <div
+            className={`flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
+              isDark
+                ? "bg-[#171717] border-[#c2bcb6]/18"
+                : "bg-[#d4cfc9] border-[#0f0f0f]/20"
+            }`}
+          >
+            <ScreenCopilotView
+              isDark={isDark}
+              zoomControl={zoomControl}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onOpenMobileMenu={() => setMobileMenuOpen(true)}
+              orbEnabled={copilotOrbEnabled}
+              onToggleOrb={handleToggleCopilotOrb}
+              onResetOrbPosition={handleResetOrbPosition}
+              lastPreview={lastCopilotPreview}
+            />
+          </div>
+        )}
+        {currentView === "timemachine" && (
+          <div
+            className={`flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
+              isDark
+                ? "bg-[#171717] border-[#c2bcb6]/18"
+                : "bg-[#d4cfc9] border-[#0f0f0f]/20"
+            }`}
+          >
+            <TimeMachineView
+              isDark={isDark}
+              zoomControl={zoomControl}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            />
+          </div>
+        )}
         {currentView === "standup" && <StandupView />}
         {currentView === "macros" && <MacrosView />}
       </div>
@@ -397,6 +513,17 @@ export default function App() {
         }}
       />
       </div>
+
+      {/* Render in-app orb whenever native multi-window overlay IPC is not active (browsers or pre-restart Electron) */}
+      {!hasNativeOrbOverlay && (
+        <FloatingCopilotOrb
+          enabled={copilotOrbEnabled}
+          position={copilotOrbPos}
+          onChangePosition={handleChangeOrbPosition}
+          onSubmitPreview={(item) => setLastCopilotPreview(item)}
+          isDark={isDark}
+        />
+      )}
     </div>
   );
 }

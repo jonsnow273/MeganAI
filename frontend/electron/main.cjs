@@ -4,7 +4,7 @@
  * system tray, global hotkeys, and audio/media permissions.
  */
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, shell, session } = require("electron");
+const { app, BrowserWindow, ipcMain, Tray, Menu, globalShortcut, shell, session, screen } = require("electron");
 const path = require("path");
 const http = require("http");
 const { spawn } = require("child_process");
@@ -14,10 +14,22 @@ const API_URL = "http://127.0.0.1:8000";
 const DEV_URL = "http://127.0.0.1:5173";
 const PRODUCTION_FILE = path.join(PROJECT_ROOT, "api/static/index.html");
 
+const ORB_WIN_SIZE = 68;
+const PANEL_WIN_W = 360;
+const PANEL_WIN_H = 388;
+
 let mainWindow = null;
+let copilotOrbWindow = null;
 let tray = null;
 let pythonProcess = null;
 let isQuitting = false;
+let isDevMode = false;
+
+let copilotOrbPos = null;
+let copilotOrbDragOrigin = null;
+let copilotOrbIsDark = true;
+let copilotOrbExpanded = false;
+let copilotOrbWanted = false;
 
 /**
  * Check if the FastAPI backend server is responsive.
@@ -142,9 +154,9 @@ async function createMainWindow() {
   });
 
   // Decide whether to load dev server or static build
-  const isDev = process.argv.includes("--dev") || (await checkDevServer());
+  isDevMode = process.argv.includes("--dev") || (await checkDevServer());
 
-  if (isDev) {
+  if (isDevMode) {
     console.log("[Electron] Loading frontend from Vite dev server:", DEV_URL);
     await mainWindow.loadURL(DEV_URL);
   } else {
@@ -182,7 +194,180 @@ async function createMainWindow() {
 
   mainWindow.on("closed", () => {
     mainWindow = null;
+    if (copilotOrbWindow && !copilotOrbWindow.isDestroyed()) {
+      copilotOrbWindow.destroy();
+      copilotOrbWindow = null;
+    }
   });
+}
+
+function getDefaultOrbPos() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return {
+    x: wa.x + wa.width - ORB_WIN_SIZE - 24,
+    y: wa.y + wa.height - ORB_WIN_SIZE - 24,
+  };
+}
+
+function clampOrbPos(pos) {
+  const target = pos || getDefaultOrbPos();
+  const display = screen.getDisplayMatching({
+    x: Math.round(target.x),
+    y: Math.round(target.y),
+    width: ORB_WIN_SIZE,
+    height: ORB_WIN_SIZE,
+  });
+  const wa = display.workArea;
+  return {
+    x: Math.round(Math.min(wa.x + wa.width - ORB_WIN_SIZE - 8, Math.max(wa.x + 8, target.x))),
+    y: Math.round(Math.min(wa.y + wa.height - ORB_WIN_SIZE - 8, Math.max(wa.y + 8, target.y))),
+  };
+}
+
+function computeOrbWindowLayout() {
+  copilotOrbPos = clampOrbPos(copilotOrbPos);
+  const display = screen.getDisplayMatching({
+    x: copilotOrbPos.x,
+    y: copilotOrbPos.y,
+    width: ORB_WIN_SIZE,
+    height: ORB_WIN_SIZE,
+  });
+  const wa = display.workArea;
+  const openAbove = copilotOrbPos.y > wa.y + wa.height / 2;
+  const alignRight = copilotOrbPos.x > wa.x + wa.width / 2;
+
+  if (!copilotOrbExpanded) {
+    return {
+      bounds: {
+        x: copilotOrbPos.x,
+        y: copilotOrbPos.y,
+        width: ORB_WIN_SIZE,
+        height: ORB_WIN_SIZE,
+      },
+      state: {
+        isDark: copilotOrbIsDark,
+        expanded: false,
+        orbOffsetX: 0,
+        orbOffsetY: 0,
+        openAbove,
+        alignRight,
+      },
+    };
+  }
+
+  const winX = alignRight
+    ? Math.max(wa.x + 8, copilotOrbPos.x + ORB_WIN_SIZE - PANEL_WIN_W)
+    : Math.min(wa.x + wa.width - PANEL_WIN_W - 8, copilotOrbPos.x);
+  const winY = openAbove
+    ? Math.max(wa.y + 8, copilotOrbPos.y + ORB_WIN_SIZE - PANEL_WIN_H)
+    : Math.min(wa.y + wa.height - PANEL_WIN_H - 8, copilotOrbPos.y);
+
+  return {
+    bounds: {
+      x: Math.round(winX),
+      y: Math.round(winY),
+      width: PANEL_WIN_W,
+      height: PANEL_WIN_H,
+    },
+    state: {
+      isDark: copilotOrbIsDark,
+      expanded: true,
+      orbOffsetX: Math.round(copilotOrbPos.x - winX),
+      orbOffsetY: Math.round(copilotOrbPos.y - winY),
+      openAbove,
+      alignRight,
+    },
+  };
+}
+
+function syncCopilotOrbWindow(shouldFocus = false) {
+  if (!copilotOrbWindow || copilotOrbWindow.isDestroyed()) return;
+  const layout = computeOrbWindowLayout();
+
+  // Temporarily allow resize so Windows accepts frameless bounds transitions cleanly
+  copilotOrbWindow.setResizable(true);
+  copilotOrbWindow.setMinimumSize(ORB_WIN_SIZE, ORB_WIN_SIZE);
+  copilotOrbWindow.setBounds(layout.bounds);
+  copilotOrbWindow.setResizable(false);
+
+  copilotOrbWindow.webContents.send("copilot-orb-state", layout.state);
+  if (shouldFocus) {
+    copilotOrbWindow.focus();
+  }
+}
+
+async function showCopilotOrbWindow() {
+  copilotOrbWanted = true;
+  if (!copilotOrbPos) {
+    copilotOrbPos = getDefaultOrbPos();
+  }
+
+  if (copilotOrbWindow && !copilotOrbWindow.isDestroyed()) {
+    syncCopilotOrbWindow(false);
+    copilotOrbWindow.showInactive();
+    return;
+  }
+
+  copilotOrbExpanded = false;
+  const layout = computeOrbWindowLayout();
+
+  copilotOrbWindow = new BrowserWindow({
+    ...layout.bounds,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  copilotOrbWindow.setAlwaysOnTop(true, "screen-saver");
+  copilotOrbWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  let revealed = false;
+  const revealOrb = () => {
+    if (revealed || !copilotOrbWanted || !copilotOrbWindow || copilotOrbWindow.isDestroyed()) {
+      return;
+    }
+    revealed = true;
+    syncCopilotOrbWindow(false);
+    copilotOrbWindow.showInactive();
+    copilotOrbWindow.setAlwaysOnTop(true, "screen-saver");
+    console.log("[Electron] Screen Copilot orb window visible at", copilotOrbPos);
+  };
+
+  copilotOrbWindow.once("ready-to-show", revealOrb);
+  copilotOrbWindow.webContents.once("did-finish-load", revealOrb);
+
+  copilotOrbWindow.on("closed", () => {
+    copilotOrbWindow = null;
+    copilotOrbExpanded = false;
+  });
+
+  if (isDevMode) {
+    await copilotOrbWindow.loadURL(`${DEV_URL}?window=copilot-orb`);
+  } else {
+    try {
+      await copilotOrbWindow.loadFile(PRODUCTION_FILE, { query: { window: "copilot-orb" } });
+    } catch {
+      await copilotOrbWindow.loadURL(`${API_URL}/dashboard?window=copilot-orb`);
+    }
+  }
+}
+
+function hideCopilotOrbWindow() {
+  copilotOrbWanted = false;
+  copilotOrbExpanded = false;
+  if (copilotOrbWindow && !copilotOrbWindow.isDestroyed()) {
+    copilotOrbWindow.hide();
+  }
 }
 
 /**
@@ -296,19 +481,92 @@ ipcMain.on("open-external", (_, url) => {
   if (url) shell.openExternal(url);
 });
 
-// App lifecycle
-app.whenReady().then(async () => {
-  await ensureBackendRunning();
-  await createMainWindow();
-  createSystemTray();
-  registerShortcuts();
+// Floating Screen Copilot Orb IPC handlers
+ipcMain.on("copilot-orb-set-enabled", (_, payload) => {
+  const enabled = Boolean(payload?.enabled);
+  if (typeof payload?.isDark === "boolean") {
+    copilotOrbIsDark = payload.isDark;
+  }
+  if (enabled) {
+    void showCopilotOrbWindow();
+  } else {
+    hideCopilotOrbWindow();
+  }
+});
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+ipcMain.on("copilot-orb-set-theme", (_, isDark) => {
+  copilotOrbIsDark = Boolean(isDark);
+  if (copilotOrbWindow && !copilotOrbWindow.isDestroyed()) {
+    const layout = computeOrbWindowLayout();
+    copilotOrbWindow.webContents.send("copilot-orb-state", layout.state);
+  }
+});
+
+ipcMain.on("copilot-orb-reset-pos", () => {
+  copilotOrbPos = getDefaultOrbPos();
+  copilotOrbExpanded = false;
+  if (copilotOrbWindow && !copilotOrbWindow.isDestroyed() && copilotOrbWindow.isVisible()) {
+    syncCopilotOrbWindow(false);
+  }
+});
+
+ipcMain.on("copilot-orb-drag-start", () => {
+  copilotOrbPos = clampOrbPos(copilotOrbPos);
+  copilotOrbDragOrigin = { ...copilotOrbPos };
+});
+
+ipcMain.on("copilot-orb-drag-move", (_, payload) => {
+  if (!copilotOrbDragOrigin || !copilotOrbWindow || copilotOrbWindow.isDestroyed()) return;
+  const dx = Number(payload?.dx) || 0;
+  const dy = Number(payload?.dy) || 0;
+  copilotOrbPos = clampOrbPos({
+    x: copilotOrbDragOrigin.x + dx,
+    y: copilotOrbDragOrigin.y + dy,
+  });
+  syncCopilotOrbWindow(false);
+});
+
+ipcMain.on("copilot-orb-set-expanded", (_, expanded) => {
+  copilotOrbExpanded = Boolean(expanded);
+  syncCopilotOrbWindow(copilotOrbExpanded);
+});
+
+ipcMain.on("copilot-orb-submit-preview", (_, preview) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("copilot-orb-preview", preview);
+  }
+});
+
+ipcMain.handle("copilot-orb-get-state", () => {
+  return computeOrbWindowLayout().state;
+});
+
+// App lifecycle (enforce single instance so cache / LocalStorage never collide on Windows)
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
     }
   });
-});
+
+  app.whenReady().then(async () => {
+    await ensureBackendRunning();
+    await createMainWindow();
+    createSystemTray();
+    registerShortcuts();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow();
+      }
+    });
+  });
+}
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();

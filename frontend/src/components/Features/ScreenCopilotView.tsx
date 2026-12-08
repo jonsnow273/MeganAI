@@ -1,209 +1,199 @@
-import { useState, useRef } from "react";
-import { Monitor, Camera, Upload, Loader2, Sparkles, HelpCircle, AlertCircle } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import type { ReactNode } from "react";
+import {
+  Monitor,
+  PanelLeftOpen,
+  PanelRightOpen,
+  PanelRightClose,
+  RotateCcw,
+} from "lucide-react";
+import type { CopilotInspectionPreview } from "../Copilot/FloatingCopilotOrb";
 
-const API = "http://localhost:8000";
+interface ScreenCopilotViewProps {
+  isDark?: boolean;
+  zoomControl?: ReactNode;
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
+  onOpenMobileMenu?: () => void;
+  orbEnabled: boolean;
+  onToggleOrb: () => void;
+  onResetOrbPosition: () => void;
+  lastPreview?: CopilotInspectionPreview | null;
+}
 
-export function ScreenCopilotView() {
-  const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState(
-    "Analyze what is visible on screen, identify any errors or bugs, and explain the exact fix."
-  );
-  const [result, setResult] = useState<{
-    analysis: string;
-    screenshot_url?: string;
-    diagnosis?: string;
-    preview_thumbnail?: string;
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleCapture = async () => {
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    try {
-      const res = await fetch(`${API}/api/copilot/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: query.trim() }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setResult(data);
-    } catch (e: any) {
-      setError(e.message ?? "Failed to analyze screen");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setLoading(true);
-    setError(null);
-    setResult(null);
-
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64Data = (reader.result as string).split(",", 1)[-1];
-      try {
-        const res = await fetch(`${API}/api/chat/message`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: query.trim() || "Analyze this uploaded screenshot and diagnose any issues.",
-            image_base64: base64Data,
-            media_type: file.type || "image/png",
-          }),
-        });
-
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        setResult({
-          analysis: data.response,
-          diagnosis: data.response,
-          screenshot_url: reader.result as string,
-        });
-      } catch (err: any) {
-        setError(err.message || "Failed to analyze uploaded screenshot.");
-      } finally {
-        setLoading(false);
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  };
-
-  const imageSrc = result?.screenshot_url || result?.preview_thumbnail;
+/**
+ * Redesigned Screen Copilot view matching Megan's Obsidian/Light inset sheet theme:
+ * single-line description, floating light-blue orb toggle, and optional last preview.
+ */
+export function ScreenCopilotView({
+  isDark = true,
+  zoomControl,
+  inspectorOpen = false,
+  onToggleInspector,
+  onOpenMobileMenu,
+  orbEnabled,
+  onToggleOrb,
+  onResetOrbPosition,
+  lastPreview,
+}: ScreenCopilotViewProps) {
+  const bgCanvas = isDark ? "bg-[#171717]" : "bg-[#d4cfc9]";
+  const bgRow = isDark ? "bg-[#1c1c1c]" : "bg-[#dcd7d1]";
+  const bgAction = isDark ? "bg-[#212121]" : "bg-[#c8c2bc]";
+  const bgActionHover = isDark ? "hover:bg-[#282828]" : "hover:bg-[#beb8b1]";
+  const borderCol = isDark ? "border-[#c2bcb6]/18" : "border-[#0f0f0f]/20";
+  const textMain = isDark ? "text-[#c2bcb6]" : "text-[#0f0f0f]";
+  const textMuted = isDark ? "text-[#c2bcb6]/60" : "text-[#0f0f0f]/65";
 
   return (
-    <div className="flex-1 overflow-y-auto bg-ag-canvas ag-grid-bg">
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-ag-accent/15 border border-ag-accent/30 flex items-center justify-center text-ag-accent shadow-ag-glow-sm">
-            <Monitor className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold text-ag-primary tracking-tight">
-              Multimodal Screen Copilot
-            </h1>
-            <p className="text-xs text-ag-secondary">
-              Vision-powered desktop debugger and workspace inspector
-            </p>
-          </div>
-        </div>
-
-        <p className="text-xs md:text-sm text-ag-secondary mb-6 max-w-2xl leading-relaxed">
-          Inspect your active monitor or upload an image to diagnose terminal stack traces, review IDE code, explain interface layouts, and get actionable fixes.
-        </p>
-
-        {/* How to Use Guide */}
-        <div className="mb-5 p-4 rounded-2xl bg-ag-panel border border-ag-border text-xs text-ag-secondary shadow-sm space-y-2">
-          <div className="flex items-center gap-2 font-semibold text-ag-primary">
-            <HelpCircle className="w-4 h-4 text-ag-accent" />
-            <span>Capabilities</span>
-          </div>
-          <ul className="list-disc list-inside space-y-1 pl-1">
-            <li>
-              <strong className="text-ag-primary">Capture Desktop Screen:</strong> Grabs your primary monitor via Win32 GDI and routes it to the multimodal vision model.
-            </li>
-            <li>
-              <strong className="text-ag-primary">Upload Screenshot:</strong> Upload an error dialog, cropped trace, or UI capture for targeted inspection.
-            </li>
-            <li>
-              <strong className="text-ag-primary">Custom Inspection Query:</strong> Specify what Megan should focus on before running capture.
-            </li>
-          </ul>
-        </div>
-
-        {/* Query Input Card */}
-        <div className="mb-5 p-5 rounded-2xl bg-ag-panel border border-ag-border shadow-sm space-y-3">
-          <label className="block text-[10px] font-mono font-medium text-ag-muted uppercase tracking-wider">
-            Inspection Prompt
-          </label>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="What should Megan inspect on your screen?"
-            className="w-full px-3.5 py-2.5 bg-ag-canvas border border-ag-border rounded-xl text-xs text-ag-primary placeholder-ag-muted focus:border-ag-accent/70 focus:ring-2 focus:ring-ag-accent/15 transition-all"
-          />
-
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            accept="image/*"
-            className="hidden"
-          />
-
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+    <div className={`relative flex flex-col flex-1 min-h-0 overflow-hidden ${bgCanvas} transition-colors`}>
+      {/* Compact Top Strip matching Assistant view */}
+      <div className={`h-9 flex items-center justify-between px-3 border-b ${borderCol} flex-shrink-0`}>
+        <div className="flex items-center gap-2">
+          {onOpenMobileMenu && (
             <button
-              onClick={handleCapture}
-              disabled={loading}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-ag-accent hover:bg-ag-accent-hover text-white text-xs font-medium transition-all disabled:opacity-50 shadow-ag-glow-sm active:scale-[0.99]"
+              type="button"
+              onClick={onOpenMobileMenu}
+              className={`md:hidden w-6 h-6 rounded-[3px] ${bgRow} border ${borderCol} flex items-center justify-center ${textMain}`}
+              aria-label="Open menu"
             >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Analyzing Screen...</span>
-                </>
+              <PanelLeftOpen className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <span className={`text-[12px] font-medium ${textMain}`}>Screen Copilot</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {zoomControl}
+          {onToggleInspector && (
+            <button
+              type="button"
+              onClick={onToggleInspector}
+              className={`flex items-center gap-1.5 h-6 px-2 rounded-[3px] border text-[10.5px] font-medium transition-colors ${
+                inspectorOpen
+                  ? "bg-[#1e3c73] border-[#c2bcb6]/30 text-[#c2bcb6]"
+                  : `${bgRow} ${borderCol} ${textMain} hover:border-[#1e3c73]`
+              }`}
+              title="Toggle Workspace Inspector (Ctrl+.)"
+            >
+              {inspectorOpen ? (
+                <PanelRightClose className="w-3 h-3" />
               ) : (
-                <>
-                  <Camera className="w-4 h-4" />
-                  <span>Capture & Analyze Desktop</span>
-                </>
+                <PanelRightOpen className="w-3 h-3" />
               )}
+              <span>Inspector</span>
             </button>
-
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={loading}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-ag-elevated hover:bg-ag-hover border border-ag-border text-ag-secondary hover:text-ag-primary text-xs font-medium transition-colors disabled:opacity-50"
-            >
-              <Upload className="w-4 h-4" />
-              <span>Upload Screenshot</span>
-            </button>
-          </div>
+          )}
         </div>
+      </div>
 
-        {error && (
-          <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2 animate-fade-in">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            <span>Error: {error}</span>
-          </div>
-        )}
-
-        {result && (
-          <div className="mt-6 space-y-4 animate-fade-in">
-            {imageSrc && (
-              <div className="rounded-2xl border border-ag-border overflow-hidden bg-ag-sidebar p-2 shadow-sm">
-                <img
-                  src={imageSrc}
-                  alt="Inspected Screen"
-                  className="w-full max-h-[460px] object-contain rounded-xl"
-                />
-              </div>
-            )}
-            <div className="p-5 rounded-2xl bg-ag-panel border border-ag-border shadow-sm">
-              <div className="flex items-center gap-2 text-xs font-semibold text-ag-accent mb-3">
-                <Sparkles className="w-4 h-4" />
-                <span>Vision Copilot Diagnosis</span>
-              </div>
-              <ReactMarkdown
-                className="ag-prose prose prose-sm max-w-none text-xs md:text-sm leading-relaxed"
-                remarkPlugins={[remarkGfm]}
-              >
-                {result.analysis || result.diagnosis || ""}
-              </ReactMarkdown>
+      {/* Main Content */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-8 sm:py-10 flex items-start justify-center">
+        <div className="w-full max-w-[540px] space-y-5">
+          {/* Title + 1-Line Only */}
+          <div className="flex items-start gap-3">
+            <div
+              className={`w-9 h-9 rounded-[4px] border ${borderCol} ${bgRow} flex items-center justify-center flex-shrink-0`}
+            >
+              <Monitor className="w-4 h-4 text-[#38bdf8]" />
+            </div>
+            <div className="min-w-0">
+              <h1 className={`text-[18px] font-semibold tracking-tight ${textMain}`}>
+                Screen Copilot
+              </h1>
+              <p className={`text-[12.5px] ${textMuted} mt-0.5 truncate sm:whitespace-normal`}>
+                Toggle the light-blue orb to snap any screen, describe an issue, and get guided or automated help.
+              </p>
             </div>
           </div>
-        )}
+
+          {/* Floating Orb Control Card */}
+          <div className={`rounded-[5px] border ${borderCol} ${bgRow} p-4 flex flex-wrap items-center justify-between gap-3`}>
+            <div className="flex items-center gap-3 min-w-0">
+              {/* Small Light-Blue Orb Preview */}
+              <div
+                className={`relative w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-opacity ${
+                  orbEnabled ? "opacity-100" : "opacity-55"
+                }`}
+                style={{
+                  background:
+                    "radial-gradient(circle at 32% 28%, #e0f2fe 0%, #7dd3fc 36%, #38bdf8 70%, #0284c7 100%)",
+                  boxShadow: orbEnabled
+                    ? "0 0 14px rgba(56, 189, 248, 0.45)"
+                    : "none",
+                }}
+              >
+                <span className="w-2 h-2 rounded-full bg-white/80 blur-[0.5px] -translate-x-1 -translate-y-1" />
+              </div>
+
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-[13px] font-medium ${textMain}`}>
+                    Floating Screen Orb
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-[3px] text-[10px] font-mono border ${
+                      orbEnabled
+                        ? "bg-[#1e3c73] border-[#38bdf8]/40 text-[#e0f2fe]"
+                        : `${bgAction} ${borderCol} ${textMuted}`
+                    }`}
+                  >
+                    {orbEnabled ? "ON" : "OFF"}
+                  </span>
+                </div>
+                <p className={`text-[11px] ${textMuted} mt-0.5`}>
+                  {orbEnabled ? "Drag anywhere • Click orb to inspect" : "Design preview ready"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {orbEnabled && (
+                <button
+                  type="button"
+                  onClick={onResetOrbPosition}
+                  className={`h-8 px-2.5 rounded-[4px] border ${borderCol} ${bgAction} ${bgActionHover} text-[11.5px] font-medium ${textMuted} flex items-center gap-1.5 transition-colors`}
+                  title="Reset orb position"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onToggleOrb}
+                className={`h-8 px-3.5 rounded-[4px] border text-[12px] font-medium transition-colors flex items-center gap-2 ${
+                  orbEnabled
+                    ? `${bgAction} ${bgActionHover} ${borderCol} ${textMain}`
+                    : "bg-[#1e3c73] hover:bg-[#274b8e] border-[#38bdf8]/40 text-[#f0f3f8]"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    orbEnabled ? "bg-[#38bdf8] shadow-[0_0_6px_#38bdf8]" : "bg-[#7dd3fc]/70"
+                  }`}
+                />
+                <span>{orbEnabled ? "Turn Off Orb" : "Turn On Orb"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Latest Design Preview Submission (only shown after user tests the orb form) */}
+          {lastPreview && (
+            <div className={`rounded-[5px] border ${borderCol} ${bgRow} p-3.5 space-y-1.5`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[12px] font-medium ${textMain}`}>
+                  {lastPreview.responseTitle}
+                </span>
+                <span className={`text-[10.5px] font-mono ${textMuted}`}>
+                  {lastPreview.capturedAt}
+                </span>
+              </div>
+              <p className={`text-[11.5px] ${textMuted} leading-relaxed`}>
+                {lastPreview.responseBody}
+              </p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
