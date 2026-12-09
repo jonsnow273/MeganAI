@@ -123,11 +123,14 @@ export function Sidebar({
     return acc;
   }, []);
 
+  const useInsetShell =
+    currentView === "chat" || currentView === "copilot" || currentView === "timemachine";
+
   if (collapsed) {
     return (
       <aside
         className={`w-[48px] flex flex-col items-center py-2.5 ${bgSidebar} ${
-          currentView !== "chat" ? `border-r ${borderCol}` : ""
+          !useInsetShell ? `border-r ${borderCol}` : ""
         } h-full flex-shrink-0 transition-colors`}
       >
         <button
@@ -209,7 +212,7 @@ export function Sidebar({
   return (
     <aside
       className={`w-[220px] md:w-[196px] lg:w-[218px] flex flex-col ${bgSidebar} ${
-        currentView !== "chat" ? `border-r ${borderCol}` : ""
+        !useInsetShell ? `border-r ${borderCol}` : ""
       } h-full flex-shrink-0 select-none transition-colors`}
     >
       {/* Top Brand Header */}

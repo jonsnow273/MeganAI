@@ -5,7 +5,6 @@ with a lightweight built-in fallback store when ML dependencies are not yet inst
 """
 
 import json
-import math
 import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -37,7 +36,7 @@ class VectorMemoryStore:
         """Attempt to load ChromaDB and SentenceTransformers with safe fallback."""
         try:
             import chromadb
-            from chromadb.config import Settings
+
             client = chromadb.PersistentClient(path=str(self.persist_dir))
             self.collection = client.get_or_create_collection(name=self.collection_name)
             self._has_chroma = True
@@ -48,6 +47,7 @@ class VectorMemoryStore:
 
         try:
             from sentence_transformers import SentenceTransformer
+
             self.embed_model = SentenceTransformer("all-MiniLM-L6-v2")
             self._has_transformer = True
             logger.info("SentenceTransformer embedding model loaded.")
@@ -78,7 +78,6 @@ class VectorMemoryStore:
         metadata: Dict[str, Any],
     ) -> bool:
         """Add an indexed memory record with text and metadata."""
-        # Sanitize metadata for ChromaDB (must only contain str, int, float, bool)
         clean_meta = {}
         for k, v in metadata.items():
             if isinstance(v, (str, int, float, bool)):
@@ -86,7 +85,6 @@ class VectorMemoryStore:
             else:
                 clean_meta[k] = str(v)
 
-        # 1. Add to ChromaDB if available
         if self._has_chroma:
             try:
                 embeddings = None
@@ -105,14 +103,12 @@ class VectorMemoryStore:
             except Exception as e:
                 logger.error(f"Failed to upsert to ChromaDB: {e}")
 
-        # 2. Always persist to fallback/backup JSON
         entry = {
             "id": memory_id,
             "text": text,
             "metadata": clean_meta,
             "timestamp": clean_meta.get("timestamp", datetime.now().isoformat()),
         }
-        # Update if exists, else append
         self._fallback_memories = [m for m in self._fallback_memories if m["id"] != memory_id]
         self._fallback_memories.append(entry)
         self._save_fallback()
@@ -128,7 +124,6 @@ class VectorMemoryStore:
         if not query_clean:
             return []
 
-        # Use ChromaDB if active
         if self._has_chroma:
             try:
                 kwargs = {
@@ -160,7 +155,6 @@ class VectorMemoryStore:
             except Exception as e:
                 logger.debug(f"ChromaDB query error, falling back: {e}")
 
-        # Fallback keyword and token-overlap search
         tokens = set(re.findall(r"\w+", query_clean.lower()))
         scored = []
         for m in self._fallback_memories:
@@ -181,20 +175,53 @@ class VectorMemoryStore:
         scored.sort(key=lambda x: x["score"], reverse=True)
         return scored[:top_k]
 
+    @staticmethod
+    def _resolve_existing_screenshot(
+        m: Dict[str, Any],
+        screenshots_dir: Optional[Path] = None,
+    ) -> Optional[Path]:
+        """Return existing screenshot file path if present on disk, else None."""
+        meta = m.get("metadata", {})
+        shot_path = meta.get("screenshot_path", "")
+        shot_file = Path(shot_path).name if shot_path else f"{m['id']}.jpg"
+
+        if screenshots_dir is not None:
+            candidate = screenshots_dir / shot_file
+            if candidate.exists():
+                return candidate
+
+        if shot_path:
+            p = Path(shot_path)
+            if p.exists():
+                return p
+        return None
+
     def get_timeline(
         self,
-        limit: int = 100,
+        limit: int = 500,
         order: str = "asc",
         app_filter: Optional[str] = None,
         query: Optional[str] = None,
+        date_filter: Optional[str] = None,
+        screenshots_dir: Optional[Path] = None,
     ) -> List[Dict[str, Any]]:
         """
         Retrieve chronological timeline of memories for visual scrubber.
-        Supports filtering by app name, query text, and sort order ('asc' or 'desc').
+        Supports filtering by day (YYYY-MM-DD), app name, query text, and sort order.
         """
         items = list(self._fallback_memories)
 
-        # Optional query filter
+        # Skip records whose JPEG no longer exists on disk so dead frames do not clutter scrubbing
+        if screenshots_dir is not None:
+            items = [m for m in items if self._resolve_existing_screenshot(m, screenshots_dir) is not None]
+
+        if date_filter and date_filter.strip():
+            day_clean = date_filter.strip()
+            items = [
+                m for m in items
+                if str(m.get("timestamp") or m.get("metadata", {}).get("timestamp", "")).startswith(day_clean)
+            ]
+
         if query and query.strip():
             q_clean = query.strip().lower()
             items = [
@@ -204,7 +231,6 @@ class VectorMemoryStore:
                 or q_clean in m.get("metadata", {}).get("process_name", "").lower()
             ]
 
-        # Optional app filter
         if app_filter and app_filter.strip():
             af = app_filter.strip().lower()
             items = [
@@ -213,14 +239,12 @@ class VectorMemoryStore:
                 or af in m.get("metadata", {}).get("window_title", "").lower()
             ]
 
-        # Sort by timestamp
         def parse_ts(m):
             ts = m.get("timestamp") or m.get("metadata", {}).get("timestamp", "")
             return str(ts)
 
         items.sort(key=parse_ts, reverse=(order.lower() == "desc"))
 
-        # Shape formatted timeline items
         out = []
         for m in items[:limit]:
             meta = m.get("metadata", {})
@@ -239,6 +263,26 @@ class VectorMemoryStore:
                 "metadata": meta,
             })
         return out
+
+    def get_available_days(self, screenshots_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
+        """Return unique YYYY-MM-DD dates with frame counts, sorted newest first."""
+        counts: Dict[str, int] = {}
+        for m in self._fallback_memories:
+            if screenshots_dir is not None and self._resolve_existing_screenshot(m, screenshots_dir) is None:
+                continue
+            ts = str(m.get("timestamp") or m.get("metadata", {}).get("timestamp", ""))
+            if len(ts) >= 10 and ts[4] == "-" and ts[7] == "-":
+                day = ts[:10]
+                counts[day] = counts.get(day, 0) + 1
+
+        return [
+            {"date": day, "count": counts[day]}
+            for day in sorted(counts.keys(), reverse=True)
+        ]
+
+    def total_words(self) -> int:
+        """Total extracted words accumulated across persisted frames."""
+        return sum(int(m.get("metadata", {}).get("word_count", 0) or 0) for m in self._fallback_memories)
 
     def count(self) -> int:
         """Total number of indexed memories."""
@@ -261,7 +305,6 @@ class VectorMemoryStore:
                 ts = datetime.fromisoformat(ts_str)
                 if ts < cutoff:
                     removed_count += 1
-                    # Remove screenshot file if present
                     shot_path = m.get("metadata", {}).get("screenshot_path")
                     if shot_path:
                         p = Path(shot_path)

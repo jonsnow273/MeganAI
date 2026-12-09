@@ -4,6 +4,7 @@ Allows the React frontend dashboard and external clients to control capture,
 search screen history, retrieve screenshots, and manage privacy settings.
 """
 
+import threading
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -13,12 +14,15 @@ from pydantic import BaseModel, Field
 from core import logger
 from auth.models import User
 from auth.middleware import get_current_user
+from auth.service import AuthService
 from memory.service import DigitalMemoryService
 
 router = APIRouter(prefix="/api/memory", tags=["Digital Memory"])
 
-# Singleton default service instance
+# Singleton default and cached per-user service instances
 _memory_service: Optional[DigitalMemoryService] = None
+_user_services: Dict[str, DigitalMemoryService] = {}
+_services_lock = threading.Lock()
 
 
 def init(memory_service: Optional[DigitalMemoryService] = None):
@@ -28,14 +32,21 @@ def init(memory_service: Optional[DigitalMemoryService] = None):
     logger.info("Memory routes initialized.")
 
 
-def get_service(user: Optional[User] = Depends(get_current_user)) -> DigitalMemoryService:
-    """Dependency that returns user-scoped memory service or global fallback."""
+def _get_or_create_service(username: Optional[str] = None) -> DigitalMemoryService:
     global _memory_service
-    if user:
-        return DigitalMemoryService.for_user(user.username)
-    if _memory_service is None:
-        _memory_service = DigitalMemoryService()
-    return _memory_service
+    with _services_lock:
+        if username:
+            if username not in _user_services:
+                _user_services[username] = DigitalMemoryService.for_user(username)
+            return _user_services[username]
+        if _memory_service is None:
+            _memory_service = DigitalMemoryService()
+        return _memory_service
+
+
+def get_service(user: Optional[User] = Depends(get_current_user)) -> DigitalMemoryService:
+    """Dependency that returns cached user-scoped memory service or global fallback."""
+    return _get_or_create_service(user.username if user else None)
 
 
 # ── Request / Response Models ─────────────────────────────────
@@ -81,14 +92,14 @@ async def get_status(service: DigitalMemoryService = Depends(get_service)):
 @router.post("/start")
 async def start_memory(service: DigitalMemoryService = Depends(get_service)):
     """Start the background memory capture engine."""
-    success = service.start()
+    service.start()
     return {"message": "Digital Memory daemon started", "running": service.is_running}
 
 
 @router.post("/stop")
 async def stop_memory(service: DigitalMemoryService = Depends(get_service)):
     """Stop the background memory capture engine."""
-    success = service.stop()
+    service.stop()
     return {"message": "Digital Memory daemon stopped", "running": service.is_running}
 
 
@@ -129,26 +140,40 @@ async def search_memory(
 
 @router.get("/timeline", response_model=List[TimelineItem])
 async def get_timeline(
-    limit: int = Query(100, ge=1, le=500, description="Max timeline snapshots"),
+    limit: int = Query(500, ge=1, le=2000, description="Max timeline snapshots"),
     order: str = Query("asc", description="Timeline sort order: 'asc' or 'desc'"),
     app: Optional[str] = Query(None, description="Optional application filter"),
     q: Optional[str] = Query(None, description="Optional text search filter"),
+    date: Optional[str] = Query(None, description="Optional YYYY-MM-DD day filter"),
     service: DigitalMemoryService = Depends(get_service),
 ):
     """
     Retrieve chronological timeline frames for Visual Time Machine scrubber.
     Returns ordered snapshots with OCR text, metadata, and screenshot references.
     """
-    return service.get_timeline(limit=limit, order=order, app_filter=app, query=q)
+    return service.get_timeline(limit=limit, order=order, app_filter=app, query=q, date_filter=date)
+
+
+@router.get("/days")
+async def get_available_days(service: DigitalMemoryService = Depends(get_service)):
+    """Return unique capture dates (YYYY-MM-DD) with frame counts."""
+    return service.get_available_days()
 
 
 @router.get("/screenshot/{filename}")
 async def get_screenshot(
     filename: str,
-    service: DigitalMemoryService = Depends(get_service),
+    token: Optional[str] = Query(None, description="Optional bearer token for image tags"),
+    user: Optional[User] = Depends(get_current_user),
 ):
     """Retrieve the JPEG image file for a specific screenshot."""
-    # Sanitize filename
+    resolved_user = user
+    if resolved_user is None and token:
+        payload = AuthService.verify_token(token)
+        if payload:
+            resolved_user = AuthService.get_user_by_username(payload.sub)
+
+    service = _get_or_create_service(resolved_user.username if resolved_user else None)
     safe_filename = Path(filename).name
     image_path = service.screenshots_dir / safe_filename
 

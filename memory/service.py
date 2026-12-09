@@ -65,6 +65,7 @@ class DigitalMemoryService:
         with self._lock:
             if self._running:
                 return True
+            self.capture.last_thumbnail = None
             self._running = True
             self._thread = threading.Thread(target=self._worker_loop, daemon=True, name="MemoryWorker")
             self._thread.start()
@@ -128,6 +129,8 @@ class DigitalMemoryService:
             force=force,
         )
         if saved_path is None:
+            if meta.get("error"):
+                return {"status": "error", "reason": meta["error"], "diff_pct": diff_pct}
             self.total_diff_skips += 1
             return {"status": "skipped", "reason": f"Diff: {meta.get('reason', 'no change')}", "diff_pct": diff_pct}
 
@@ -191,10 +194,11 @@ class DigitalMemoryService:
 
     def get_timeline(
         self,
-        limit: int = 100,
+        limit: int = 500,
         order: str = "asc",
         app_filter: Optional[str] = None,
         query: Optional[str] = None,
+        date_filter: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Retrieve ordered memory snapshots for the Visual Time Machine slider."""
         return self.store.get_timeline(
@@ -202,20 +206,30 @@ class DigitalMemoryService:
             order=order,
             app_filter=app_filter,
             query=query,
+            date_filter=date_filter,
+            screenshots_dir=self.screenshots_dir,
         )
+
+    def get_available_days(self) -> List[Dict[str, Any]]:
+        """Retrieve unique capture dates with snapshot counts."""
+        return self.store.get_available_days(screenshots_dir=self.screenshots_dir)
 
     def status(self) -> Dict[str, Any]:
         """Telemetry status for dashboard and health checks."""
+        valid_frames = len(self.get_timeline(limit=10000))
         return {
             "running": self.is_running,
             "paused": self.is_paused,
             "interval_seconds": self.interval,
+            "total_snapshots": valid_frames,
             "total_indexed": self.store.count(),
             "total_captures": self.total_captures,
+            "indexed_words": self.store.total_words(),
             "total_diff_skips": self.total_diff_skips,
             "total_privacy_skips": self.total_privacy_skips,
             "last_capture_time": self.last_capture_time,
             "last_active_app": self.last_active_app,
             "ocr_available": self.ocr.available,
+            "ocr_backend": getattr(self.ocr, "backend", "none"),
             "memory_dir": str(self.memory_dir),
         }

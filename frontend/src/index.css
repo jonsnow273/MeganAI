@@ -161,3 +161,10 @@ button:focus {
 .ag-prose :not(pre) > code::after {
   content: none;
 }
+
+/* Transparent surface override for independent Electron Floating Orb window */
+html.copilot-orb-window,
+html.copilot-orb-window body {
+  background: transparent !important;
+  overflow: hidden !important;
+}

@@ -1,7 +1,7 @@
 /**
  * Megan Voice Service.
- * High-speed audio playback using Edge-TTS backend streaming with in-memory caching.
- * Locked to single natural female voice (Jenny) with absolute protection against dual/overlapping speech.
+ * Low-latency female neural TTS playback routed through Web Audio AnalyserNode
+ * so UI components can read real-time output audio amplitude cleanly.
  */
 
 const API = "http://localhost:8000";
@@ -15,15 +15,27 @@ export interface VoiceOption {
 }
 
 export const FEMALE_VOICE: VoiceOption = {
-  id: "en-US-JennyNeural",
-  name: "Jenny (Neural Female)",
+  id: "en-US-AvaMultilingualNeural",
+  name: "Ava (Neural Female)",
   gender: "Female",
   locale: "en-US",
-  description: "Natural, crystal-clear conversational female voice",
+  description: "Warm, expressive conversational female voice",
 };
+
+interface SpeakCallbacks {
+  onStart?: () => void;
+  onEnded?: () => void;
+  onError?: (err: unknown) => void;
+}
 
 class VoiceService {
   private currentAudio: HTMLAudioElement | null = null;
+  private currentBlobUrl: string | null = null;
+  private currentSource: AudioBufferSourceNode | null = null;
+  private abortController: AbortController | null = null;
+  private audioCtx: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private timeDomainData: Uint8Array<ArrayBuffer> | null = null;
   private isAudioPlaying = false;
   private currentPlaybackId = 0;
 
@@ -34,19 +46,38 @@ class VoiceService {
     return [FEMALE_VOICE];
   }
 
-  /**
-   * Speak text using Edge Neural TTS.
-   * Absolutely prevents dual/overlapping voices by stopping any active audio first.
-   */
-  speak(
-    text: string,
-    callbacks?: {
-      onStart?: () => void;
-      onEnded?: () => void;
-      onError?: (err: any) => void;
+  private ensureAudioGraph(): { ctx: AudioContext; analyser: AnalyserNode } | null {
+    if (typeof window === "undefined") return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!this.audioCtx || this.audioCtx.state === "closed") {
+      this.audioCtx = new AudioCtx();
+      this.analyser = this.audioCtx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.72;
+      this.analyser.connect(this.audioCtx.destination);
+      this.timeDomainData = new Uint8Array(this.analyser.frequencyBinCount * 2);
     }
-  ): void {
-    // 1. Immediately abort and silence any current playback
+
+    if (!this.analyser) {
+      this.analyser = this.audioCtx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.72;
+      this.analyser.connect(this.audioCtx.destination);
+      this.timeDomainData = new Uint8Array(this.analyser.frequencyBinCount * 2);
+    }
+
+    return { ctx: this.audioCtx, analyser: this.analyser };
+  }
+
+  /**
+   * Speak text using female Neural TTS.
+   * Stops any prior request or playback first so speech never overlaps.
+   */
+  speak(text: string, callbacks?: SpeakCallbacks): void {
     this.stop();
 
     const trimmed = text.trim();
@@ -56,58 +87,115 @@ class VoiceService {
     }
 
     const playbackId = ++this.currentPlaybackId;
+    const controller = new AbortController();
+    this.abortController = controller;
 
+    void this.fetchAndPlay(trimmed, playbackId, controller.signal, callbacks);
+  }
+
+  private async fetchAndPlay(
+    text: string,
+    playbackId: number,
+    signal: AbortSignal,
+    callbacks?: SpeakCallbacks
+  ): Promise<void> {
     try {
-      // Direct stream with cache-friendly URL
-      const url = `${API}/api/voice/speak?text=${encodeURIComponent(trimmed)}`;
-      const audio = new Audio(url);
-      this.currentAudio = audio;
-
-      audio.onplay = () => {
-        if (playbackId !== this.currentPlaybackId) return;
-        this.isAudioPlaying = true;
-        callbacks?.onStart?.();
-      };
-
-      audio.onended = () => {
-        if (playbackId !== this.currentPlaybackId) return;
-        this.isAudioPlaying = false;
-        this.currentAudio = null;
-        callbacks?.onEnded?.();
-      };
-
-      audio.onerror = (e) => {
-        if (playbackId !== this.currentPlaybackId) return;
-        this.isAudioPlaying = false;
-        this.currentAudio = null;
-        console.warn("TTS stream audio error:", e);
-        callbacks?.onError?.(e);
-      };
-
-      const playPromise = audio.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          // If aborted due to another speech or user interruption, ignore gracefully
-          if (playbackId === this.currentPlaybackId && err.name !== "AbortError") {
-            console.warn("Audio playback exception:", err);
-            this.isAudioPlaying = false;
-            callbacks?.onError?.(err);
-          }
-        });
+      const url = `${API}/api/voice/speak?text=${encodeURIComponent(text)}`;
+      const response = await fetch(url, { signal });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
       }
+
+      const arrayBuffer = await response.arrayBuffer();
+      if (playbackId !== this.currentPlaybackId) return;
+
+      const graph = this.ensureAudioGraph();
+      if (graph) {
+        try {
+          if (graph.ctx.state === "suspended") {
+            await graph.ctx.resume();
+          }
+          const decoded = await graph.ctx.decodeAudioData(arrayBuffer.slice(0));
+          if (playbackId !== this.currentPlaybackId) return;
+
+          const source = graph.ctx.createBufferSource();
+          source.buffer = decoded;
+          source.connect(graph.analyser);
+
+          this.currentSource = source;
+          this.isAudioPlaying = true;
+          callbacks?.onStart?.();
+
+          source.onended = () => {
+            if (playbackId !== this.currentPlaybackId) return;
+            this.currentSource = null;
+            this.isAudioPlaying = false;
+            callbacks?.onEnded?.();
+          };
+
+          source.start(0);
+          return;
+        } catch {
+          // Fall back to standard blob audio element if Web Audio decoding fails
+        }
+      }
+
+      if (playbackId !== this.currentPlaybackId) return;
+      this.playBlobAudio(arrayBuffer, playbackId, callbacks);
     } catch (err) {
-      console.warn("Voice service exception:", err);
+      if (playbackId !== this.currentPlaybackId) return;
+      if (err instanceof DOMException && err.name === "AbortError") return;
       this.isAudioPlaying = false;
+      console.warn("TTS playback error:", err);
       callbacks?.onError?.(err);
     }
   }
 
-  /**
-   * Stop any current speech playback immediately and cleanly.
-   */
-  stop(): void {
-    this.currentPlaybackId++; // Invalidate any pending callbacks
+  private playBlobAudio(
+    arrayBuffer: ArrayBuffer,
+    playbackId: number,
+    callbacks?: SpeakCallbacks
+  ): void {
+    const blobUrl = URL.createObjectURL(new Blob([arrayBuffer], { type: "audio/mpeg" }));
+    this.currentBlobUrl = blobUrl;
 
+    const audio = new Audio(blobUrl);
+    this.currentAudio = audio;
+
+    audio.onplay = () => {
+      if (playbackId !== this.currentPlaybackId) return;
+      this.isAudioPlaying = true;
+      callbacks?.onStart?.();
+    };
+
+    audio.onended = () => {
+      if (playbackId !== this.currentPlaybackId) return;
+      this.cleanupAudioElement();
+      this.isAudioPlaying = false;
+      callbacks?.onEnded?.();
+    };
+
+    audio.onerror = (e) => {
+      if (playbackId !== this.currentPlaybackId) return;
+      this.cleanupAudioElement();
+      this.isAudioPlaying = false;
+      console.warn("TTS blob audio error:", e);
+      callbacks?.onError?.(e);
+    };
+
+    const playPromise = audio.play();
+    if (playPromise !== undefined) {
+      playPromise.catch((err) => {
+        if (playbackId === this.currentPlaybackId && err?.name !== "AbortError") {
+          this.cleanupAudioElement();
+          this.isAudioPlaying = false;
+          callbacks?.onError?.(err);
+        }
+      });
+    }
+  }
+
+  private cleanupAudioElement(): void {
     if (this.currentAudio) {
       try {
         this.currentAudio.pause();
@@ -118,12 +206,49 @@ class VoiceService {
         this.currentAudio.onended = null;
         this.currentAudio.onerror = null;
       } catch {
-        // Ignore stop cleanup errors
+        // Ignore cleanup errors
       }
       this.currentAudio = null;
     }
 
-    // Cancel browser synthesis if anything was lingering
+    if (this.currentBlobUrl) {
+      try {
+        URL.revokeObjectURL(this.currentBlobUrl);
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.currentBlobUrl = null;
+    }
+  }
+
+  /**
+   * Stop any current speech playback immediately and cleanly.
+   */
+  stop(): void {
+    this.currentPlaybackId++;
+
+    if (this.abortController) {
+      try {
+        this.abortController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      this.abortController = null;
+    }
+
+    if (this.currentSource) {
+      try {
+        this.currentSource.onended = null;
+        this.currentSource.stop();
+        this.currentSource.disconnect();
+      } catch {
+        // Ignore stop errors if already ended
+      }
+      this.currentSource = null;
+    }
+
+    this.cleanupAudioElement();
+
     if (typeof window !== "undefined" && window.speechSynthesis) {
       try {
         window.speechSynthesis.cancel();
@@ -133,6 +258,25 @@ class VoiceService {
     }
 
     this.isAudioPlaying = false;
+  }
+
+  /**
+   * Live normalized output speech amplitude in [0, 1] for orb visualization.
+   */
+  getAudioLevel(): number {
+    if (!this.isAudioPlaying || !this.analyser || !this.timeDomainData) {
+      return 0;
+    }
+
+    this.analyser.getByteTimeDomainData(this.timeDomainData);
+    let sumSq = 0;
+    const len = this.timeDomainData.length;
+    for (let i = 0; i < len; i++) {
+      const norm = (this.timeDomainData[i] - 128) / 128;
+      sumSq += norm * norm;
+    }
+    const rms = Math.sqrt(sumSq / len);
+    return Math.min(1, rms * 3.8);
   }
 
   /**
