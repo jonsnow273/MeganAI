@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { X, Compass, Wand2, Send, Camera, RotateCcw } from "lucide-react";
+import { X, Compass, Zap, Send, Camera, RotateCcw } from "lucide-react";
 import type { CopilotOrbWindowState } from "../../vite-env";
 
 export type CopilotResolutionMode = "guide" | "auto";
@@ -148,7 +148,7 @@ function CopilotCaptureCard({
   const panelBg = isDark ? "bg-[#171717]" : "bg-[#d4cfc9]";
   const innerBg = isDark ? "bg-[#1c1c1c]" : "bg-[#dcd7d1]";
   const subBg = isDark ? "bg-[#212121]" : "bg-[#c8c2bc]";
-  const borderCol = isDark ? "border-[#c2bcb6]/22" : "border-[#0f0f0f]/25";
+  const borderCol = isDark ? "border-[#c2bcb6]/20" : "border-[#0f0f0f]/25";
   const textMain = isDark ? "text-[#c2bcb6]" : "text-[#0f0f0f]";
   const textMuted = isDark ? "text-[#c2bcb6]/65" : "text-[#0f0f0f]/65";
 
@@ -244,7 +244,7 @@ function CopilotCaptureCard({
                   : `${innerBg} ${borderCol} ${textMuted}`
               }`}
             >
-              <Wand2 className="w-3.5 h-3.5" />
+              <Zap className="w-3.5 h-3.5" />
               <span>Do It For Me</span>
             </button>
           </div>

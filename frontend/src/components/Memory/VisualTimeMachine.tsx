@@ -349,7 +349,7 @@ export function VisualTimeMachine({
   const bgAction = isDark ? "bg-[#212121]" : "bg-[#c8c2bc]";
   const bgActionHover = isDark ? "hover:bg-[#282828]" : "hover:bg-[#beb8b1]";
   const bgStage = isDark ? "bg-[#121212]" : "bg-[#cbc5be]";
-  const borderCol = isDark ? "border-[#c2bcb6]/18" : "border-[#0f0f0f]/20";
+  const borderCol = isDark ? "border-[#c2bcb6]/15" : "border-[#0f0f0f]/20";
   const textMain = isDark ? "text-[#c2bcb6]" : "text-[#0f0f0f]";
   const textMuted = isDark ? "text-[#c2bcb6]/60" : "text-[#0f0f0f]/65";
   const textSubtle = isDark ? "text-[#c2bcb6]/45" : "text-[#0f0f0f]/50";

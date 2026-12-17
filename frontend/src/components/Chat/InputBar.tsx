@@ -15,7 +15,6 @@ import {
   Clock,
   FileText,
   Zap,
-  Sparkles,
   Terminal,
 } from "lucide-react";
 import type { Attachment } from "../../hooks/useChat";
@@ -96,7 +95,7 @@ const SLASH_COMMANDS: SlashItem[] = [
     cmd: "/takeover",
     label: "Presentation Intro",
     description: "Trigger Megan's live project presentation speech",
-    icon: Sparkles,
+    icon: Mic,
     action: "send",
     payload: "hey megan, take over",
   },

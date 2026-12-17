@@ -12,7 +12,6 @@ import {
   Calendar,
   AlertCircle,
   Clock,
-  Sparkles,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -171,7 +170,7 @@ export const StandupModal: React.FC<StandupModalProps> = ({ isOpen, onClose }) =
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold text-ag-primary">Standup Studio</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/12 text-ag-accent border border-ag-accent/25">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/10 text-ag-accent border border-ag-accent/25">
                   Telemetry
                 </span>
               </div>
@@ -410,7 +409,7 @@ export const StandupModal: React.FC<StandupModalProps> = ({ isOpen, onClose }) =
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-center p-8 max-w-md mx-auto">
                     <div className="w-12 h-12 rounded-2xl bg-ag-panel border border-ag-border flex items-center justify-center text-ag-accent mb-4 shadow-ag-glow-sm">
-                      <Sparkles className="w-6 h-6" />
+                      <FileText className="w-6 h-6" />
                     </div>
                     <h3 className="text-base font-semibold text-ag-primary mb-2">
                       Ready to Synthesize Standup
