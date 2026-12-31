@@ -29,7 +29,7 @@ export function Header({ sidebarCollapsed, onToggleSidebar, title }: Props) {
         ) : (
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-ag-primary tracking-tight">Megan</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/12 text-ag-accent border border-ag-accent/25">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/10 text-ag-accent border border-ag-accent/25">
               Gateway Ready
             </span>
           </div>

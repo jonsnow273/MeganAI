@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,9 +17,24 @@ import {
   Search,
   Sun,
   Moon,
+  Settings,
+  Keyboard,
+  HelpCircle,
+  ChevronRight,
+  ChevronsUpDown,
+  ShieldCheck,
+  FileDiff,
+  Download,
+  Info,
+  Bug,
+  Check,
+  Minus,
+  RotateCcw,
 } from "lucide-react";
 import { MeganMark } from "../Brand/MeganMark";
 import type { SessionItem } from "../../hooks/useSessions";
+import type { ThemeMode } from "../../hooks/useTheme";
+import type { HelpPageId } from "../Help/HelpFeedbackModal";
 
 type View = "chat" | "copilot" | "timemachine" | "standup" | "macros";
 
@@ -39,8 +54,16 @@ interface Props {
   onLogout: () => void;
   onOpenVoiceMode?: () => void;
   onOpenPalette?: () => void;
+  onOpenHelp?: (page: HelpPageId) => void;
   isDark?: boolean;
-  onSetTheme?: (mode: "dark" | "light") => void;
+  themeMode?: ThemeMode;
+  onSetTheme?: (mode: ThemeMode) => void;
+  zoomPercent?: number;
+  canZoomIn?: boolean;
+  canZoomOut?: boolean;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onResetZoom?: () => void;
 }
 
 const FEATURES: { id: View; label: string; icon: typeof Monitor; badge?: string }[] = [
@@ -82,10 +105,81 @@ export function Sidebar({
   onLogout,
   onOpenVoiceMode,
   onOpenPalette,
+  onOpenHelp,
   isDark = true,
+  themeMode,
   onSetTheme,
+  zoomPercent = 100,
+  canZoomIn = true,
+  canZoomOut = true,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [activeSubmenu, setActiveSubmenu] = useState<"appearance" | "help" | null>(null);
+  const profileAreaRef = useRef<HTMLDivElement>(null);
+  const submenuHoverTimerRef = useRef<number | null>(null);
+
+  const clearSubmenuTimer = () => {
+    if (submenuHoverTimerRef.current !== null) {
+      window.clearTimeout(submenuHoverTimerRef.current);
+      submenuHoverTimerRef.current = null;
+    }
+  };
+
+  const openSubmenu = (kind: "appearance" | "help") => {
+    clearSubmenuTimer();
+    setActiveSubmenu(kind);
+  };
+
+  const scheduleCloseSubmenu = () => {
+    clearSubmenuTimer();
+    submenuHoverTimerRef.current = window.setTimeout(() => {
+      setActiveSubmenu(null);
+    }, 180);
+  };
+
+  useEffect(() => {
+    return () => clearSubmenuTimer();
+  }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) {
+      setActiveSubmenu(null);
+      return;
+    }
+    const handleClickOutside = (e: MouseEvent) => {
+      if (profileAreaRef.current && !profileAreaRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+        setActiveSubmenu(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setProfileMenuOpen(false);
+        setActiveSubmenu(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setProfileMenuOpen(false);
+      setActiveSubmenu(null);
+    }
+  }, [currentUser]);
+
+  const resolvedThemeMode: ThemeMode = themeMode || (isDark ? "dark" : "light");
+  const appearanceLabel =
+    resolvedThemeMode === "system" ? "System" : isDark ? "Obsidian" : "Light";
 
   const handleDelete = async (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
@@ -124,7 +218,11 @@ export function Sidebar({
   }, []);
 
   const useInsetShell =
-    currentView === "chat" || currentView === "copilot" || currentView === "timemachine";
+    currentView === "chat" ||
+    currentView === "copilot" ||
+    currentView === "timemachine" ||
+    currentView === "standup" ||
+    currentView === "macros";
 
   if (collapsed) {
     return (
@@ -376,8 +474,373 @@ export function Sidebar({
         ))}
       </div>
 
-      {/* Bottom Footer: [ Light | Obsidian ] Toggle + User Card */}
-      <div className={`p-2 border-t ${borderCol} space-y-1.5 flex-shrink-0`}>
+      {/* Bottom Footer: [ Light | Obsidian ] Toggle + User Card & Profile Popover */}
+      <div ref={profileAreaRef} className={`relative p-2 border-t ${borderCol} space-y-1.5 flex-shrink-0`}>
+        {profileMenuOpen && currentUser && (
+          <div
+            onMouseLeave={() => {
+              clearSubmenuTimer();
+              setActiveSubmenu(null);
+            }}
+            className="absolute left-2 bottom-full mb-1.5 z-[60]"
+          >
+            {/* Primary Profile Menu Card */}
+            <div
+              className={`w-[236px] rounded-[5px] border ${
+                isDark
+                  ? "bg-[#171717] border-[#c2bcb6]/15 text-[#c2bcb6] shadow-2xl"
+                  : "bg-[#dcd7d1] border-[#0f0f0f]/20 text-[#0f0f0f] shadow-xl"
+              } overflow-hidden`}
+            >
+              {/* User Header */}
+              <div
+                className={`flex items-center gap-2.5 px-3 py-2.5 border-b ${borderCol} ${
+                  isDark ? "bg-[#1c1c1c]" : "bg-[#d4cfc9]"
+                }`}
+              >
+                <div className="w-7 h-7 rounded-[4px] bg-[#1e3c73] border border-[#c2bcb6]/25 flex items-center justify-center text-[#c2bcb6] flex-shrink-0 font-mono font-semibold text-[11px]">
+                  {currentUser.username.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className={`text-[12px] font-semibold ${textMain} leading-tight truncate`}>
+                    {currentUser.display_name || currentUser.username}
+                  </div>
+                  <div className={`text-[10.5px] font-mono ${textSubtle} leading-tight truncate`}>
+                    @{currentUser.username}
+                  </div>
+                </div>
+              </div>
+
+              {/* Primary Menu Rows */}
+              <div className="p-1 space-y-0.5">
+                <button
+                  type="button"
+                  onMouseEnter={scheduleCloseSubmenu}
+                  onClick={() => {
+                    clearSubmenuTimer();
+                    setProfileMenuOpen(false);
+                    setActiveSubmenu(null);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${bgHover} transition-colors`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Settings className={`w-3.5 h-3.5 ${textMuted}`} />
+                    <span>Settings</span>
+                  </span>
+                  <span className={`text-[10px] font-mono ${textSubtle}`}>Ctrl ,</span>
+                </button>
+
+                <button
+                  type="button"
+                  onMouseEnter={scheduleCloseSubmenu}
+                  onClick={() => {
+                    clearSubmenuTimer();
+                    setProfileMenuOpen(false);
+                    setActiveSubmenu(null);
+                    onOpenHelp?.("keyboard-shortcuts");
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${bgHover} transition-colors`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Keyboard className={`w-3.5 h-3.5 ${textMuted}`} />
+                    <span>Keyboard shortcuts</span>
+                  </span>
+                  <span className={`text-[10px] font-mono ${textSubtle}`}>Ctrl /</span>
+                </button>
+
+                <button
+                  type="button"
+                  onMouseEnter={() => openSubmenu("appearance")}
+                  onClick={() => openSubmenu("appearance")}
+                  aria-expanded={activeSubmenu === "appearance"}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${
+                    activeSubmenu === "appearance"
+                      ? isDark
+                        ? "bg-[#222222] border border-[#c2bcb6]/15"
+                        : "bg-[#c8c2bc] border border-[#0f0f0f]/20"
+                      : `${bgHover} border border-transparent`
+                  } transition-colors`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {resolvedThemeMode === "system" ? (
+                      <Monitor className={`w-3.5 h-3.5 ${textMuted}`} />
+                    ) : isDark ? (
+                      <Moon className={`w-3.5 h-3.5 ${textMuted}`} />
+                    ) : (
+                      <Sun className={`w-3.5 h-3.5 ${textMuted}`} />
+                    )}
+                    <span>Appearance</span>
+                  </span>
+                  <span className={`flex items-center gap-1 text-[10.5px] ${textMuted}`}>
+                    <span>{appearanceLabel}</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onMouseEnter={() => openSubmenu("help")}
+                  onClick={() => openSubmenu("help")}
+                  aria-expanded={activeSubmenu === "help"}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${
+                    activeSubmenu === "help"
+                      ? isDark
+                        ? "bg-[#222222] border border-[#c2bcb6]/15"
+                        : "bg-[#c8c2bc] border border-[#0f0f0f]/20"
+                      : `${bgHover} border border-transparent`
+                  } transition-colors`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <HelpCircle className={`w-3.5 h-3.5 ${textMuted}`} />
+                    <span>Help</span>
+                  </span>
+                  <ChevronRight className={`w-3.5 h-3.5 ${textMuted}`} />
+                </button>
+              </div>
+
+              {/* Sign out Footer Row */}
+              <div className={`border-t ${borderCol} p-1`}>
+                <button
+                  type="button"
+                  onMouseEnter={scheduleCloseSubmenu}
+                  onClick={() => {
+                    clearSubmenuTimer();
+                    setProfileMenuOpen(false);
+                    setActiveSubmenu(null);
+                    onLogout();
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${
+                    isDark ? "hover:text-red-400" : "hover:text-red-700"
+                  } hover:bg-red-500/10 transition-colors`}
+                >
+                  <LogOut className="w-3.5 h-3.5 opacity-80" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Cascading Appearance Submenu Card */}
+            {activeSubmenu === "appearance" && (
+              <div
+                onMouseEnter={() => openSubmenu("appearance")}
+                className="mt-1.5 md:mt-0 md:absolute md:left-full md:bottom-0 md:pl-1.5 z-[60]"
+              >
+                <div
+                  className={`w-[236px] rounded-[5px] border ${
+                    isDark
+                      ? "bg-[#171717] border-[#c2bcb6]/15 text-[#c2bcb6] shadow-2xl"
+                      : "bg-[#dcd7d1] border-[#0f0f0f]/20 text-[#0f0f0f] shadow-xl"
+                  } overflow-hidden`}
+                >
+                  <div className={`px-3 pt-2 pb-1 text-[9.5px] font-mono uppercase tracking-wider ${textSubtle}`}>
+                    Theme
+                  </div>
+                  <div className="px-1 pb-1 space-y-0.5">
+                    {[
+                      {
+                        mode: "system" as ThemeMode,
+                        label: "System",
+                        hint: "Auto",
+                        swatch: (
+                          <span className={`w-3.5 h-3.5 rounded-[3px] border ${borderCol} overflow-hidden flex flex-shrink-0`}>
+                            <span className="w-1/2 h-full bg-[#d4cfc9]" />
+                            <span className="w-1/2 h-full bg-[#0f0f0f]" />
+                          </span>
+                        ),
+                      },
+                      {
+                        mode: "light" as ThemeMode,
+                        label: "Light",
+                        hint: "Daylight",
+                        swatch: (
+                          <span className="w-3.5 h-3.5 rounded-[3px] border border-[#0f0f0f]/30 bg-[#d4cfc9] flex-shrink-0" />
+                        ),
+                      },
+                      {
+                        mode: "dark" as ThemeMode,
+                        label: "Obsidian",
+                        hint: "Dark",
+                        swatch: (
+                          <span className="w-3.5 h-3.5 rounded-[3px] border border-[#c2bcb6]/25 bg-[#0f0f0f] flex items-center justify-center flex-shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-[1px] bg-[#1e3c73]" />
+                          </span>
+                        ),
+                      },
+                    ].map((opt) => {
+                      const active = resolvedThemeMode === opt.mode;
+                      return (
+                        <button
+                          key={opt.mode}
+                          type="button"
+                          onClick={() => onSetTheme?.(opt.mode)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${
+                            active
+                              ? isDark
+                                ? "bg-[#222222] text-[#c2bcb6] font-medium"
+                                : "bg-[#c8c2bc] text-[#0f0f0f] font-medium"
+                              : `${textMain} ${bgHover}`
+                          } transition-colors`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            {opt.swatch}
+                            <span>{opt.label}</span>
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <span className={`text-[10px] font-mono ${textSubtle}`}>{opt.hint}</span>
+                            {active && (
+                              <Check className={`w-3.5 h-3.5 ${isDark ? "text-[#38bdf8]" : "text-[#1e3c73]"}`} />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {onZoomIn && onZoomOut && onResetZoom && (
+                    <div className={`border-t ${borderCol} p-2.5 space-y-1.5`}>
+                      <div className="flex items-center justify-between">
+                        <span className={`text-[10px] font-mono uppercase tracking-wider ${textSubtle}`}>
+                          Interface scale
+                        </span>
+                        <span className={`text-[10.5px] font-mono ${textMain} tabular-nums`}>
+                          {zoomPercent}%
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={onZoomOut}
+                          disabled={!canZoomOut}
+                          className={`w-7 h-6 rounded-[3px] border ${borderCol} ${bgSurface} ${bgHover} flex items-center justify-center ${textMain} disabled:opacity-35 transition-colors`}
+                          title="Zoom out"
+                          aria-label="Zoom out"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onZoomIn}
+                          disabled={!canZoomIn}
+                          className={`w-7 h-6 rounded-[3px] border ${borderCol} ${bgSurface} ${bgHover} flex items-center justify-center ${textMain} disabled:opacity-35 transition-colors`}
+                          title="Zoom in"
+                          aria-label="Zoom in"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onResetZoom}
+                          disabled={zoomPercent === 100}
+                          className={`flex-1 h-6 px-2 rounded-[3px] border ${borderCol} ${bgSurface} ${bgHover} text-[10.5px] font-medium ${textMain} flex items-center justify-center gap-1 disabled:opacity-40 transition-colors`}
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                          <span>Reset</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className={`border-t ${borderCol} p-1`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearSubmenuTimer();
+                        setActiveSubmenu(null);
+                        setProfileMenuOpen(false);
+                        onToggle();
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${bgHover} transition-colors`}
+                    >
+                      <PanelLeftClose className={`w-3.5 h-3.5 ${textMuted}`} />
+                      <span>Collapse sidebar</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Cascading Help Submenu Card (side-by-side on desktop) */}
+            {activeSubmenu === "help" && (
+              <div
+                onMouseEnter={() => openSubmenu("help")}
+                className="mt-1.5 md:mt-0 md:absolute md:left-full md:bottom-0 md:pl-1.5 z-[60]"
+              >
+                <div
+                  className={`w-[236px] rounded-[5px] border ${
+                    isDark
+                      ? "bg-[#171717] border-[#c2bcb6]/15 text-[#c2bcb6] shadow-2xl"
+                      : "bg-[#dcd7d1] border-[#0f0f0f]/20 text-[#0f0f0f] shadow-xl"
+                  } overflow-hidden`}
+                >
+                  <div className="p-1 space-y-0.5">
+                    {[
+                      { id: "help-center" as HelpPageId, label: "Help center", icon: HelpCircle },
+                      { id: "privacy-center" as HelpPageId, label: "Privacy center", icon: ShieldCheck },
+                      { id: "release-notes" as HelpPageId, label: "Release notes", icon: FileDiff },
+                      { id: "download-apps" as HelpPageId, label: "Download apps", icon: Download },
+                      {
+                        id: "keyboard-shortcuts" as HelpPageId,
+                        label: "Keyboard shortcuts",
+                        icon: Keyboard,
+                        shortcut: "Ctrl/",
+                      },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            clearSubmenuTimer();
+                            setActiveSubmenu(null);
+                            setProfileMenuOpen(false);
+                            onOpenHelp?.(item.id);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${bgHover} transition-colors`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Icon className={`w-3.5 h-3.5 ${textMuted}`} />
+                            <span>{item.label}</span>
+                          </span>
+                          {item.shortcut && (
+                            <span className={`text-[10px] font-mono ${textSubtle}`}>{item.shortcut}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className={`border-t ${borderCol} p-1 space-y-0.5`}>
+                    {[
+                      { id: "terms" as HelpPageId, label: "Terms of Service", icon: FileText },
+                      { id: "privacy-policy" as HelpPageId, label: "Privacy Policy", icon: Info },
+                      { id: "report-bug" as HelpPageId, label: "Report a bug", icon: Bug },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            clearSubmenuTimer();
+                            setActiveSubmenu(null);
+                            setProfileMenuOpen(false);
+                            onOpenHelp?.(item.id);
+                          }}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[4px] text-[11.5px] ${textMain} ${bgHover} transition-colors`}
+                        >
+                          <Icon className={`w-3.5 h-3.5 ${textMuted}`} />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {onSetTheme && (
           <div className={`grid grid-cols-2 ${bgSurface} border ${borderCol} p-0.5 rounded-[4px]`}>
             <button
@@ -408,8 +871,13 @@ export function Sidebar({
         )}
 
         {currentUser ? (
-          <div
-            className={`flex items-center justify-between p-1.5 rounded-[4px] ${bgSurface} border ${borderCol}`}
+          <button
+            type="button"
+            onClick={() => setProfileMenuOpen((v) => !v)}
+            aria-expanded={profileMenuOpen}
+            className={`w-full flex items-center justify-between p-1.5 rounded-[4px] ${bgSurface} border ${
+              profileMenuOpen ? "border-[#1e3c73]" : `${borderCol} hover:border-[#1e3c73]`
+            } ${bgHover} transition-colors text-left`}
           >
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-6 h-6 rounded-[3px] bg-[#1e3c73] border border-[#c2bcb6]/25 flex items-center justify-center text-[#c2bcb6] flex-shrink-0 font-mono font-semibold text-[10px]">
@@ -425,14 +893,8 @@ export function Sidebar({
               </div>
             </div>
 
-            <button
-              onClick={onLogout}
-              className={`w-6 h-6 rounded-[3px] flex items-center justify-center ${textMuted} hover:text-red-400 ${bgHover} transition-colors`}
-              title="Sign out"
-            >
-              <LogOut className="w-3 h-3" />
-            </button>
-          </div>
+            <ChevronsUpDown className={`w-3.5 h-3.5 ${textSubtle} flex-shrink-0`} />
+          </button>
         ) : (
           <button
             onClick={onOpenAuth}

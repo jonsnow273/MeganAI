@@ -1,7 +1,7 @@
 export interface MacroStep {
   step_id?: string;
   action_type: string;
-  params: Record<string, any>;
+  params: Record<string, unknown>;
   delay_before: number;
   description: string;
 }
@@ -22,6 +22,7 @@ export interface MacroStepResult {
   action_type: string;
   success: boolean;
   message?: string;
+  output?: string | null;
   simulated?: boolean;
 }
 

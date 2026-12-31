@@ -6,7 +6,6 @@ import {
   Headphones,
   Clock,
   Zap,
-  Sparkles,
   MessageSquare,
   PanelLeftOpen,
   PanelRightOpen,
@@ -147,7 +146,7 @@ export function ChatArea({
       action: () => onNavigate?.("macros"),
     },
     {
-      icon: Sparkles,
+      icon: Headphones,
       label: "Presentation Intro",
       desc: "Trigger Megan's spoken introduction demo",
       prompt: "hey megan, take over",
@@ -174,7 +173,7 @@ export function ChatArea({
   const bgRowHover = isDark ? "hover:bg-[#232323]" : "hover:bg-[#e4dfd9]";
   const bgAction = isDark ? "bg-[#212121]" : "bg-[#c8c2bc]";
   const bgActionHover = isDark ? "hover:bg-[#282828]" : "hover:bg-[#beb8b1]";
-  const borderCol = isDark ? "border-[#c2bcb6]/18" : "border-[#0f0f0f]/20";
+  const borderCol = isDark ? "border-[#c2bcb6]/15" : "border-[#0f0f0f]/20";
   const textMain = isDark ? "text-[#c2bcb6]" : "text-[#0f0f0f]";
   const hoverTextMain = isDark ? "hover:text-[#c2bcb6]" : "hover:text-[#0f0f0f]";
   const textMuted = isDark ? "text-[#c2bcb6]/60" : "text-[#0f0f0f]/65";
@@ -319,7 +318,7 @@ export function ChatArea({
                 )}
               </div>
 
-              <div className={`rounded-[4px] overflow-hidden border ${borderCol} ${bgRow} divide-y ${isDark ? "divide-[#c2bcb6]/12" : "divide-[#0f0f0f]/15"}`}>
+              <div className={`rounded-[4px] overflow-hidden border ${borderCol} ${bgRow} divide-y ${isDark ? "divide-[#c2bcb6]/10" : "divide-[#0f0f0f]/15"}`}>
                 {displayedSessions.length === 0 ? (
                   <div className={`px-3 py-3 text-[11px] ${textSubtle}`}>
                     No recent conversations yet. Start typing above to begin.

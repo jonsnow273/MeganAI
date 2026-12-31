@@ -20,10 +20,6 @@ class ActionHandler:
     """
     Executes PC automation actions after validating against the whitelist
     and obtaining user confirmation for destructive operations.
-
-    Usage:
-        handler = ActionHandler()
-        result = handler.execute("file_operations", "open", path="/path/to/file")
     """
 
     def __init__(self, require_confirmation: bool = True):
@@ -31,36 +27,25 @@ class ActionHandler:
         self.confirmation = ConfirmationManager(require_confirmation)
 
     def execute(self, category: str, action: str, **kwargs) -> dict:
-        """
-        Execute an automation action.
-
-        Args:
-            category: Action category (e.g. 'file_operations').
-            action: Specific action (e.g. 'open').
-            **kwargs: Action-specific parameters (e.g. path, app_name, url).
-
-        Returns:
-            Dict with 'success', 'message', and optionally 'data'.
-        """
-        # Step 1: Check whitelist
+        """Execute a whitelisted PC automation action."""
         if not self.whitelist.is_allowed(category, action):
             msg = f"Action '{action}' in '{category}' is not allowed by whitelist."
             logger.warning(msg)
             return {"success": False, "message": msg}
 
-        # Step 2: Confirm destructive actions
         if self.whitelist.is_destructive(category, action):
             desc = self._describe_action(category, action, **kwargs)
             if not self.confirmation.confirm_cli(desc):
                 return {"success": False, "message": "Action cancelled by user."}
 
-        # Step 3: Route to handler
         try:
             handler_map = {
                 ("file_operations", "open"): self._open_file,
                 ("file_operations", "read"): self._read_file,
                 ("file_operations", "list"): self._list_directory,
                 ("file_operations", "search"): self._search_files,
+                ("file_operations", "create_file"): self._create_file,
+                ("file_operations", "create_folder"): self._create_folder,
                 ("application_control", "open_app"): self._open_app,
                 ("application_control", "close_app"): self._close_app,
                 ("web_actions", "open_url"): self._open_url,
@@ -90,9 +75,9 @@ class ActionHandler:
     # ── File Operations ─────────────────────────────────────────────
 
     def _open_file(self, path: str = "", **kwargs) -> dict:
-        """Open a file with the system default application."""
+        """Open a file or folder with the system default application."""
         if not path or not Path(path).exists():
-            return {"success": False, "message": f"File not found: {path}"}
+            return {"success": False, "message": f"Path not found: {path}"}
         try:
             if platform.system() == "Windows":
                 os.startfile(path)
@@ -100,7 +85,7 @@ class ActionHandler:
                 subprocess.run(["open", path], check=True)
             else:
                 subprocess.run(["xdg-open", path], check=True)
-            logger.info(f"Opened file: {path}")
+            logger.info(f"Opened path: {path}")
             return {"success": True, "message": f"Opened: {path}"}
         except Exception as e:
             return {"success": False, "message": f"Failed to open: {e}"}
@@ -147,6 +132,32 @@ class ActionHandler:
         except Exception as e:
             return {"success": False, "message": f"Search failed: {e}"}
 
+    def _create_file(self, path: str = "", content: str = "", **kwargs) -> dict:
+        """Create a new file without overwriting existing files."""
+        if not path:
+            return {"success": False, "message": "No file path provided."}
+        target = Path(path)
+        if target.exists():
+            return {"success": False, "message": f"File already exists (overwrite disabled): {path}"}
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(str(content or ""), encoding="utf-8")
+            logger.info(f"Created file: {path}")
+            return {"success": True, "message": f"Created file: {path}"}
+        except Exception as e:
+            return {"success": False, "message": f"Failed to create file: {e}"}
+
+    def _create_folder(self, path: str = "", **kwargs) -> dict:
+        """Create a directory (and missing parents)."""
+        if not path:
+            return {"success": False, "message": "No folder path provided."}
+        try:
+            Path(path).mkdir(parents=True, exist_ok=True)
+            logger.info(f"Created folder: {path}")
+            return {"success": True, "message": f"Created folder: {path}"}
+        except Exception as e:
+            return {"success": False, "message": f"Failed to create folder: {e}"}
+
     # ── Application Control ─────────────────────────────────────────
 
     def _open_app(self, app_name: str = "", **kwargs) -> dict:
@@ -166,16 +177,15 @@ class ActionHandler:
             return {"success": False, "message": f"Failed to open app: {e}"}
 
     def _close_app(self, app_name: str = "", **kwargs) -> dict:
-        """Close an application by name (Windows only for now)."""
+        """Close an application by process name."""
         if not app_name:
             return {"success": False, "message": "No app name provided."}
         try:
             if platform.system() == "Windows":
-                subprocess.run(["taskkill", "/IM", app_name, "/F"],
-                               capture_output=True, check=True)
+                proc_name = app_name if app_name.lower().endswith(".exe") else f"{app_name}.exe"
+                subprocess.run(["taskkill", "/IM", proc_name, "/F"], capture_output=True, check=True)
             else:
-                subprocess.run(["pkill", "-f", app_name],
-                               capture_output=True, check=True)
+                subprocess.run(["pkill", "-f", app_name], capture_output=True, check=True)
             logger.info(f"Closed application: {app_name}")
             return {"success": True, "message": f"Closed: {app_name}"}
         except subprocess.CalledProcessError:

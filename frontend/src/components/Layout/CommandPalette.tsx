@@ -11,7 +11,6 @@ import {
   PanelRight,
   Sun,
   Moon,
-  Sparkles,
   Terminal,
   X,
 } from "lucide-react";
@@ -175,7 +174,7 @@ export function CommandPalette({
         label: "Trigger Presentation Takeover",
         description: "Run Megan introduction speech",
         category: "Workflows",
-        icon: Sparkles,
+        icon: Headphones,
         run: () => {
           onNavigate("chat");
           onQuickPrompt("hey megan, take over");

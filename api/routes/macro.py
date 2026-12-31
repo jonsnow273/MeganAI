@@ -1,8 +1,10 @@
 """
 FastAPI REST routes for Megan Autonomous Workflow Macro Recorder.
-Provides endpoints to list, create, update, delete, record, and replay macros.
+Provides endpoints to list, create, AI-draft, update, delete, record, and replay macros.
 """
 
+import json
+import re
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, status, Query
 from pydantic import BaseModel, Field
@@ -12,7 +14,21 @@ from automation.macro import Macro, MacroStep, MacroStore, MacroRunner, MacroRec
 
 router = APIRouter(prefix="/api/macros", tags=["Macro Automation"])
 
-# Singleton instances
+ALLOWED_ACTION_TYPES = {
+    "app_launch",
+    "close_app",
+    "open_url",
+    "web_search",
+    "file_op",
+    "hotkey",
+    "type_text",
+    "click",
+    "clipboard_set",
+    "shell_command",
+    "ai_prompt",
+    "delay",
+}
+
 _store: Optional[MacroStore] = None
 _runner: Optional[MacroRunner] = None
 _recorder: Optional[MacroRecorder] = None
@@ -46,6 +62,11 @@ class MacroCreateRequest(BaseModel):
     description: str = Field(default="", description="Description of the macro")
     safe_mode: bool = Field(default=True)
     steps: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class MacroDraftRequest(BaseModel):
+    goal: str = Field(..., min_length=3, description="Natural-language workflow description")
+    name: Optional[str] = Field(default=None, description="Optional workflow name override")
 
 
 class MacroUpdateRequest(BaseModel):
@@ -87,6 +108,90 @@ async def list_macros():
     return [m.to_dict() for m in store.list_macros()]
 
 
+@router.post("/draft", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+async def draft_macro_with_ai(req: MacroDraftRequest):
+    """Synthesize a multi-step macro workflow from a natural-language goal using Megan AI."""
+    from llm.gateway_client import gateway_client
+
+    system_prompt = (
+        "Convert the user's desktop workflow request into a JSON object with keys: "
+        '"name" (short title), "description" (1 concise sentence), and "steps" (array).\n'
+        "Each step object must have:\n"
+        '- "action_type": one of ["app_launch", "close_app", "open_url", "web_search", "file_op", '
+        '"hotkey", "type_text", "click", "clipboard_set", "shell_command", "ai_prompt", "delay"]\n'
+        '- "params": object matching the action_type:\n'
+        '  * app_launch / close_app -> {"app_name": "..."}\n'
+        '  * open_url -> {"url": "https://..."}\n'
+        '  * web_search -> {"query": "..."}\n'
+        '  * file_op -> {"action": "open"|"read"|"list"|"search"|"create_file"|"create_folder", "path": "...", "content": "..."}\n'
+        '  * hotkey -> {"combo": "ctrl+s"}\n'
+        '  * type_text -> {"text": "..."}\n'
+        '  * click -> {"x": 500, "y": 400, "button": "left"}\n'
+        '  * clipboard_set -> {"text": "..."} (supports "{prev_output}")\n'
+        '  * shell_command -> {"command": "..."} (safe prefix: python, git, npm, pytest, node, dir, echo, curl, pip, uv, ls, where, findstr)\n'
+        '  * ai_prompt -> {"prompt": "..."} (supports "{prev_output}" to process output from prior steps)\n'
+        '  * delay -> {"seconds": 1.0}\n'
+        '- "delay_before": number >= 0 (default 0.3)\n'
+        '- "description": short label.\n'
+        "Return ONLY valid JSON with no markdown fences."
+    )
+
+    try:
+        raw = gateway_client.chat(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": req.goal.strip()},
+            ],
+            max_tokens=1200,
+        )
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE | re.DOTALL)
+        match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+        parsed = json.loads(match.group(0) if match else cleaned)
+    except Exception as e:
+        logger.warning(f"AI macro draft parse fallback for '{req.goal[:50]}': {e}")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to draft workflow steps: {e}",
+        )
+
+    raw_steps = parsed.get("steps") or []
+    valid_steps: List[MacroStep] = []
+    for item in raw_steps:
+        if not isinstance(item, dict):
+            continue
+        atype = str(item.get("action_type", "")).lower().strip()
+        if atype not in ALLOWED_ACTION_TYPES:
+            continue
+        valid_steps.append(
+            MacroStep(
+                action_type=atype,
+                params=item.get("params") if isinstance(item.get("params"), dict) else {},
+                delay_before=max(0.0, float(item.get("delay_before", 0.3) or 0.0)),
+                description=str(item.get("description") or atype),
+            )
+        )
+
+    if not valid_steps:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Could not produce any valid workflow steps for that description.",
+        )
+
+    store = _get_store()
+    macro = Macro(
+        name=(req.name or parsed.get("name") or "Custom Workflow").strip()[:80],
+        description=str(parsed.get("description") or req.goal.strip())[:240],
+        safe_mode=True,
+        steps=valid_steps,
+    )
+    if not store.save_macro(macro):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save generated macro",
+        )
+    return macro.to_dict()
+
+
 @router.get("/{macro_id}", response_model=Dict[str, Any])
 async def get_macro(macro_id: str):
     """Retrieve details and sequence steps for a specific macro."""
@@ -95,7 +200,7 @@ async def get_macro(macro_id: str):
     if not macro:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Macro '{macro_id}' not found"
+            detail=f"Macro '{macro_id}' not found",
         )
     return macro.to_dict()
 
@@ -115,7 +220,7 @@ async def create_macro(req: MacroCreateRequest):
     if not success:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to save macro to persistent storage"
+            detail="Failed to save macro to persistent storage",
         )
     return macro.to_dict()
 
@@ -128,7 +233,7 @@ async def update_macro(macro_id: str, req: MacroUpdateRequest):
     if not macro:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Macro '{macro_id}' not found"
+            detail=f"Macro '{macro_id}' not found",
         )
 
     if req.name is not None:
@@ -152,7 +257,7 @@ async def delete_macro(macro_id: str):
     if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Macro '{macro_id}' not found or could not be deleted"
+            detail=f"Macro '{macro_id}' not found or could not be deleted",
         )
     return {"message": f"Macro '{macro_id}' deleted successfully", "id": macro_id}
 
@@ -160,7 +265,7 @@ async def delete_macro(macro_id: str):
 @router.post("/{macro_id}/run", response_model=RunResponse)
 async def run_macro(
     macro_id: str,
-    dry_run: bool = Query(default=False, description="Simulate execution without modifying OS")
+    dry_run: bool = Query(default=False, description="Simulate execution without modifying OS"),
 ):
     """Execute / replay a workflow macro sequence."""
     store = _get_store()
@@ -169,11 +274,10 @@ async def run_macro(
     if not macro:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Macro '{macro_id}' not found"
+            detail=f"Macro '{macro_id}' not found",
         )
 
     result = runner.run(macro=macro, dry_run=dry_run)
-    # Save updated execution count & last_run
     if not dry_run:
         store.save_macro(macro)
 
@@ -188,7 +292,7 @@ async def start_recording(req: RecordStartRequest):
     return {
         "recording": True,
         "name": req.name,
-        "message": f"Recording session started for '{req.name}'"
+        "message": f"Recording session started for '{req.name}'",
     }
 
 
@@ -199,7 +303,7 @@ async def record_step(req: RecordStepRequest):
     if not recorder.is_recording:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No active recording session. Call /record/start first."
+            detail="No active recording session. Call /record/start first.",
         )
 
     step = recorder.record_step(
@@ -218,12 +322,12 @@ async def stop_recording(save: bool = Query(default=True)):
     if not recorder.is_recording:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No active recording session to stop."
+            detail="No active recording session to stop.",
         )
 
     macro = recorder.stop_recording(save=save)
     return {
         "recording": False,
         "macro": macro.to_dict() if macro else None,
-        "message": f"Saved macro '{macro.name}' with {len(macro.steps)} steps" if macro else "Recording stopped"
+        "message": f"Saved macro '{macro.name}' with {len(macro.steps)} steps" if macro else "Recording stopped",
     }

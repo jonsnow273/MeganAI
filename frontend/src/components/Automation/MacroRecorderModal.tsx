@@ -235,7 +235,7 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold text-ag-primary">Workflow Macro Studio</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/12 text-ag-accent border border-ag-accent/25">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-ag-accent/10 text-ag-accent border border-ag-accent/25">
                   Automation
                 </span>
               </div>
@@ -293,7 +293,7 @@ export const MacroRecorderModal: React.FC<MacroRecorderModalProps> = ({ isOpen, 
                     }}
                     className={`p-3 rounded-xl border text-left cursor-pointer transition flex flex-col gap-1.5 ${
                       isSelected
-                        ? "bg-ag-accent/12 border-ag-accent/40 text-ag-primary"
+                        ? "bg-ag-accent/10 border-ag-accent/40 text-ag-primary"
                         : "bg-ag-panel border-ag-border text-ag-secondary hover:text-ag-primary hover:bg-ag-elevated"
                     }`}
                   >

@@ -51,15 +51,15 @@ export function ZoomControl({
   const TriggerIcon = zoom < 1 ? ZoomOut : ZoomIn;
 
   const btnBase = isDark
-    ? "bg-[#1c1c1c] border-[#c2bcb6]/18 text-[#c2bcb6] hover:border-[#1e3c73]"
+    ? "bg-[#1c1c1c] border-[#c2bcb6]/15 text-[#c2bcb6] hover:border-[#1e3c73]"
     : "bg-[#dcd7d1] border-[#0f0f0f]/20 text-[#0f0f0f] hover:border-[#1e3c73]";
 
   const popBg = isDark
-    ? "bg-[#161616] border-[#c2bcb6]/22 text-[#c2bcb6]"
+    ? "bg-[#161616] border-[#c2bcb6]/20 text-[#c2bcb6]"
     : "bg-[#dcd7d1] border-[#0f0f0f]/25 text-[#0f0f0f]";
 
   const stepBtnBg = isDark
-    ? "bg-[#222222] hover:bg-[#2c2c2c] border-[#c2bcb6]/18 text-[#c2bcb6]"
+    ? "bg-[#222222] hover:bg-[#2c2c2c] border-[#c2bcb6]/15 text-[#c2bcb6]"
     : "bg-[#cbc5be] hover:bg-[#bfb8b0] border-[#0f0f0f]/20 text-[#0f0f0f]";
 
   return (
@@ -113,7 +113,7 @@ export function ZoomControl({
 
           <div
             className={`w-px h-4 mx-0.5 ${
-              isDark ? "bg-[#c2bcb6]/18" : "bg-[#0f0f0f]/20"
+              isDark ? "bg-[#c2bcb6]/15" : "bg-[#0f0f0f]/20"
             }`}
           />
 

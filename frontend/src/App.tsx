@@ -22,6 +22,7 @@ import { TimeMachineView } from "./components/Features/TimeMachineView";
 import { StandupView } from "./components/Features/StandupView";
 import { MacrosView } from "./components/Features/MacrosView";
 import { AuthModal } from "./components/Auth/AuthModal";
+import { HelpFeedbackModal, type HelpPageId } from "./components/Help/HelpFeedbackModal";
 
 type View = "chat" | "copilot" | "timemachine" | "standup" | "macros";
 
@@ -39,7 +40,7 @@ export default function App() {
   const { messages, loading, error, sessionId, sendMessage, regenerateLast, clearChat, loadSession } =
     useChat();
   const speech = useSpeech();
-  const { isDark, toggleTheme, setTheme } = useTheme();
+  const { theme, isDark, toggleTheme, setTheme } = useTheme();
   const {
     zoom,
     zoomPercent,
@@ -57,6 +58,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<View>("chat");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [activeHelpPage, setActiveHelpPage] = useState<HelpPageId | null>(null);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [copilotOrbEnabled, setCopilotOrbEnabled] = useState<boolean>(() => {
     try {
@@ -174,6 +176,9 @@ export default function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key === ".") {
         e.preventDefault();
         setInspectorOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+        e.preventDefault();
+        setActiveHelpPage((prev) => (prev === "keyboard-shortcuts" ? null : "keyboard-shortcuts"));
       }
     };
     window.addEventListener("keydown", handleGlobalKey);
@@ -257,7 +262,11 @@ export default function App() {
   }, []);
 
   const useInsetShell =
-    currentView === "chat" || currentView === "copilot" || currentView === "timemachine";
+    currentView === "chat" ||
+    currentView === "copilot" ||
+    currentView === "timemachine" ||
+    currentView === "standup" ||
+    currentView === "macros";
   const rootBg = useInsetShell
     ? isDark
       ? "bg-[#0f0f0f] text-[#c2bcb6]"
@@ -277,7 +286,7 @@ export default function App() {
     <div className={`w-screen h-screen overflow-hidden ${rootBg}`}>
       <div style={cssZoomStyle} className={`flex w-full h-full overflow-hidden ${rootBg}`}>
       {/* Desktop Sidebar */}
-      <div className="hidden md:block">
+      <div className="hidden md:block relative z-30 h-full">
         <Sidebar
           collapsed={sidebarCollapsed}
           onToggle={() => setSidebarCollapsed((v) => !v)}
@@ -291,8 +300,16 @@ export default function App() {
           onLogout={handleLogout}
           onOpenVoiceMode={() => setVoiceModalOpen(true)}
           onOpenPalette={() => setPaletteOpen(true)}
+          onOpenHelp={(page) => setActiveHelpPage(page)}
           isDark={isDark}
+          themeMode={theme}
           onSetTheme={setTheme}
+          zoomPercent={zoomPercent}
+          canZoomIn={canZoomIn}
+          canZoomOut={canZoomOut}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
+          onResetZoom={resetZoom}
           sessions={sessions}
           sessionsLoading={sessionsLoading}
           onDeleteSession={handleDeleteSession}
@@ -345,8 +362,19 @@ export default function App() {
                 setMobileMenuOpen(false);
                 setPaletteOpen(true);
               }}
+              onOpenHelp={(page) => {
+                setMobileMenuOpen(false);
+                setActiveHelpPage(page);
+              }}
               isDark={isDark}
+              themeMode={theme}
               onSetTheme={setTheme}
+              zoomPercent={zoomPercent}
+              canZoomIn={canZoomIn}
+              canZoomOut={canZoomOut}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onResetZoom={resetZoom}
               sessions={sessions}
               sessionsLoading={sessionsLoading}
               onDeleteSession={handleDeleteSession}
@@ -404,7 +432,7 @@ export default function App() {
             currentView === "chat"
               ? `flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
                   isDark
-                    ? "bg-[#171717] border-[#c2bcb6]/18"
+                    ? "bg-[#171717] border-[#c2bcb6]/15"
                     : "bg-[#d4cfc9] border-[#0f0f0f]/20"
                 }`
               : "hidden"
@@ -439,7 +467,7 @@ export default function App() {
           <div
             className={`flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
               isDark
-                ? "bg-[#171717] border-[#c2bcb6]/18"
+                ? "bg-[#171717] border-[#c2bcb6]/15"
                 : "bg-[#d4cfc9] border-[#0f0f0f]/20"
             }`}
           >
@@ -460,7 +488,7 @@ export default function App() {
           <div
             className={`flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
               isDark
-                ? "bg-[#171717] border-[#c2bcb6]/18"
+                ? "bg-[#171717] border-[#c2bcb6]/15"
                 : "bg-[#d4cfc9] border-[#0f0f0f]/20"
             }`}
           >
@@ -473,12 +501,48 @@ export default function App() {
             />
           </div>
         )}
-        {currentView === "standup" && <StandupView />}
-        {currentView === "macros" && <MacrosView />}
+        {currentView === "standup" && (
+          <div
+            className={`flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
+              isDark
+                ? "bg-[#171717] border-[#c2bcb6]/15"
+                : "bg-[#d4cfc9] border-[#0f0f0f]/20"
+            }`}
+          >
+            <StandupView
+              isDark={isDark}
+              zoomControl={zoomControl}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            />
+          </div>
+        )}
+        {currentView === "macros" && (
+          <div
+            className={`flex flex-col flex-1 min-h-0 overflow-hidden rounded-[5px] border shadow-sm ${
+              isDark
+                ? "bg-[#171717] border-[#c2bcb6]/15"
+                : "bg-[#d4cfc9] border-[#0f0f0f]/20"
+            }`}
+          >
+            <MacrosView
+              isDark={isDark}
+              zoomControl={zoomControl}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Antigravity Right Auxiliary Workspace Inspector */}
-      <WorkspaceInspector isOpen={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+      {/* Right Auxiliary Workspace Inspector Sheet */}
+      <WorkspaceInspector
+        isOpen={inspectorOpen}
+        onClose={() => setInspectorOpen(false)}
+        isDark={isDark}
+      />
 
       {/* Command Palette (Ctrl+K) */}
       <CommandPalette
@@ -511,6 +575,18 @@ export default function App() {
           setCurrentUser(user);
           handleNewChat();
         }}
+      />
+
+      {/* Full-Screen Help & Documentation View */}
+      <HelpFeedbackModal
+        activePage={activeHelpPage}
+        onSelectPage={(page) => setActiveHelpPage(page)}
+        onClose={() => setActiveHelpPage(null)}
+        isDark={isDark}
+        zoomPercent={zoomPercent}
+        currentUser={currentUser}
+        onNavigate={handleNavigate}
+        onOpenVoiceMode={() => setVoiceModalOpen(true)}
       />
       </div>
 
